@@ -40,7 +40,7 @@ public abstract class WalkableMonster(
 
     protected override Direction GetRandomStep()
     {
-        return MapTool.PathFinder.FindRandomStep(this, MonsterRandomStepEnterTileRule.Rule);
+        return MapTool.PathFinder.FindRandomStep(this, MonsterSpawnAreaEnterTileRule.RandomStep);
     }
 
     internal void EscapeFromEnemy()
@@ -52,7 +52,8 @@ public abstract class WalkableMonster(
         if (IsDead) return;
         if (MapTool?.PathFinder is null) return;
 
-        var result = MapTool.PathFinder.Find(this, CurrentTarget.Location, FindPathParams.EscapeParams, TileEnterRule);
+        var result = MapTool.PathFinder.Find(this, CurrentTarget.Location, FindPathParams.EscapeParams,
+            MonsterSpawnAreaEnterTileRule.Escape);
 
         if (!result.Found) return;
 

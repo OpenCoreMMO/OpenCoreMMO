@@ -219,7 +219,7 @@ public class GameCreatureManager(
     ///     Returns all killed monsters
     /// </summary>
     /// <returns></returns>
-    public IImmutableList<Tuple<IMonster, TimeSpan>> GetKilledMonsters()
+    public IImmutableList<Tuple<IMonster, DateTimeOffset>> GetKilledMonsters()
     {
         return creatureInstances.AllKilledMonsters();
     }

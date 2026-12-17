@@ -18,11 +18,12 @@ namespace NeoServer.Domain.Tests.Helpers;
 public static class MonsterTestDataBuilder
 {
     public static IMonster Build(uint maxHealth = 100, ushort speed = 200, IMap? map = null, bool isHostile = true,
-        Dictionary<CreatureFlagAttribute, ushort>? flags = null, string? name = null)
+        Dictionary<CreatureFlagAttribute, ushort>? flags = null, string? name = null, ISpawnPoint? spawn = null,
+        bool withoutSpawn = false, MonsterSpawnArea? spawnArea = null)
     {
         map ??= MapTestDataBuilder.Build(100, 110, 100, 110, 7, 7);
         var pathFinder = new PathFinder(map);
-        var spawnPoint = new SpawnPoint(new Location(105, 105, 7), 60);
+        var spawnPoint = withoutSpawn ? null : spawn ?? new SpawnPoint(new Location(105, 105, 7), 60);
 
         var mapTool = new MapTool(map, pathFinder);
 
@@ -56,7 +57,7 @@ public static class MonsterTestDataBuilder
             foreach (var flag in flags)
                 monsterType.Flags[flag.Key] = flag.Value;
 
-        return new Monster(monsterType, mapTool, spawnPoint);
+        return new Monster(monsterType, mapTool, spawnPoint, spawnArea);
     }
 
     public static IMonster BuildSummon(ICreature master, ushort minDamage = 10, ushort maxDamage = 100,

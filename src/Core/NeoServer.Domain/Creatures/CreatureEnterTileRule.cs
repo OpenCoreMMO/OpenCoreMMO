@@ -203,6 +203,34 @@ public class MonsterRandomStepEnterTileRule : CreatureEnterTileRule<MonsterRando
     }
 }
 
+/// <summary>
+///     Keeps the steps a monster chooses on its own (walking around, moving around its target and fleeing) inside its
+///     spawn area. Chasing a target does not use this rule, so a chase can still pull a monster out of its spawn area,
+///     and then it despawns.
+/// </summary>
+public sealed class MonsterSpawnAreaEnterTileRule(ITileEnterRule rule) : ITileEnterRule
+{
+    public static readonly MonsterSpawnAreaEnterTileRule RandomStep = new(MonsterRandomStepEnterTileRule.Rule);
+    public static readonly MonsterSpawnAreaEnterTileRule Escape = new(MonsterEnterTileRule.Rule);
+
+    public bool ShouldIgnore(ITile tile, ICreature creature)
+    {
+        if (!rule.ShouldIgnore(tile, creature)) return false;
+
+        return creature is not IMonster monster || monster.IsInsideSpawnArea(tile.Location);
+    }
+
+    public bool CanEnter(ITile tile, ICreature creature)
+    {
+        return rule.CanEnter(tile, creature);
+    }
+
+    public bool CanEnter(ITile tile, Location location)
+    {
+        return rule.CanEnter(tile, location);
+    }
+}
+
 public class NpcEnterTileRule : CreatureEnterTileRule<NpcEnterTileRule>
 {
     public override bool ShouldIgnore(ITile tile, ICreature creature)

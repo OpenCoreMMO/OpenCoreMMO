@@ -25,6 +25,12 @@ public interface IMonster : IWalkableMonster, ICombatActor
     public bool BornFromSpawn => Spawn != null;
 
     /// <summary>
+    ///     Indicates that the monster left the world without dying, because it strayed too far from its spawn or its
+    ///     master did. It stays off the map until it is born again.
+    /// </summary>
+    bool IsDespawned { get; }
+
+    /// <summary>
     ///     Monster state
     /// </summary>
     MonsterState State { get; }
@@ -52,6 +58,18 @@ public interface IMonster : IWalkableMonster, ICombatActor
     bool IsPushable { get; }
 
     void Reborn();
+
+    /// <summary>
+    ///     Indicates whether the location is inside the area the monster may roam around its spawn.
+    ///     A monster without a spawn may go anywhere.
+    /// </summary>
+    bool IsInsideSpawnArea(Location.Structs.Location location);
+
+    /// <summary>
+    ///     Takes the monster and its summons out of the world without a death: no corpse, no loot and no experience.
+    ///     A monster from a spawn comes back after its spawn time, the same as after a death.
+    /// </summary>
+    void Despawn();
 
     /// <summary>
     ///     Executes defense action

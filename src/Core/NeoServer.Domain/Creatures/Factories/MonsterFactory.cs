@@ -1,6 +1,7 @@
 ﻿using NeoServer.Domain.Common.Contracts.Creatures;
 using NeoServer.Domain.Common.Contracts.DataStores;
 using NeoServer.Domain.Common.Contracts.World;
+using NeoServer.Domain.Creatures.Monster;
 using NeoServer.Domain.Creatures.Monster.Summon;
 using Serilog;
 
@@ -11,14 +12,16 @@ public class MonsterFactory : IMonsterFactory
     private readonly ILogger _logger;
     private readonly IMapTool _mapTool;
     private readonly IMonsterTypeStore _monsterTypeStore;
+    private readonly MonsterSpawnArea _spawnArea;
 
     public MonsterFactory(IMonsterTypeStore monsterTypeStore,
-        ILogger logger, IMapTool mapTool)
+        ILogger logger, IMapTool mapTool, MonsterSpawnArea spawnArea)
     {
         _monsterTypeStore = monsterTypeStore;
 
         _logger = logger;
         _mapTool = mapTool;
+        _spawnArea = spawnArea;
         Instance = this;
     }
 
@@ -47,6 +50,6 @@ public class MonsterFactory : IMonsterFactory
             return null;
         }
 
-        return new Monster.Monster(monsterType, _mapTool, spawn);
+        return new Monster.Monster(monsterType, _mapTool, spawn, _spawnArea);
     }
 }

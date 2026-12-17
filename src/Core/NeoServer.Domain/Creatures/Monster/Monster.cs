@@ -28,11 +28,15 @@ namespace NeoServer.Domain.Creatures.Monster;
 public class Monster : WalkableMonster, IMonster
 {
     // TODO: Organize the variables and properties
+    private readonly MonsterSpawnArea _spawnArea;
     private Dictionary<string, byte> _aliveSummons;
     private MonsterState _state;
 
-    public Monster(IMonsterType type, IMapTool mapTool, ISpawnPoint spawn) : base(type, mapTool)
+    public Monster(IMonsterType type, IMapTool mapTool, ISpawnPoint spawn, MonsterSpawnArea spawnArea = null)
+        : base(type, mapTool)
     {
+        _spawnArea = spawnArea ?? MonsterSpawnArea.Default;
+
         if (type.IsNull()) return;
 
         Spawn = spawn;
@@ -88,14 +92,46 @@ public class Monster : WalkableMonster, IMonster
         }
     }
 
+    public bool IsDespawned { get; private set; }
+
     public virtual void Born(Location location)
     {
         ResetHealthPoints();
         SetNewLocation(location);
         Sleep();
         KilledByAnotherMonster = false;
+        IsDespawned = false;
 
         EventAggregator.Invoke(new MonsterWasBornEvent(this, location));
+    }
+
+    public bool IsInsideSpawnArea(Location location)
+    {
+        return _spawnArea.Contains(Spawn, location);
+    }
+
+    public virtual void Despawn()
+    {
+        if (IsDead || IsDespawned) return;
+
+        IsDespawned = true;
+
+        DespawnSummons();
+        Sleep();
+        Dismiss();
+
+        EventAggregator.Invoke(new MonsterDespawnedEvent(this));
+    }
+
+    private void DespawnSummons()
+    {
+        // A despawning summon removes itself from this list, so walk it backwards.
+        for (var i = Summons.Count - 1; i >= 0; i--)
+        {
+            Summons[i].Despawn();
+        }
+
+        _aliveSummons?.Clear();
     }
 
     public override void OnEnemyAppears(ICombatActor enemy)
@@ -196,6 +232,8 @@ public class Monster : WalkableMonster, IMonster
     public void Reborn()
     {
         if (Spawn is null) return;
+
+        SetDirection(Spawn.Direction);
         Born(Spawn.Location);
     }
 
@@ -340,7 +378,7 @@ public class Monster : WalkableMonster, IMonster
 
     public void Yell(List<ICreature> listenersToYell)
     {
-        if (IsDead) return;
+        if (IsDead || IsDespawned) return;
         
         var metadata = Metadata;
         

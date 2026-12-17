@@ -3,6 +3,7 @@ using System.IO;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using NeoServer.Domain.Common;
+using NeoServer.Domain.Creatures.Monster;
 using NeoServer.Server.Configurations;
 
 namespace NeoServer.Server.Standalone.IoC.Modules;
@@ -50,6 +51,7 @@ public static class ConfigurationInjection
         builder.AddSingleton(gameConfiguration.Combat);
         builder.AddSingleton(gameConfiguration.Yell);
         builder.AddSingleton(gameConfiguration.House ?? new HouseConfiguration());
+        builder.AddSingleton(gameConfiguration.MonsterSpawnArea ?? MonsterSpawnArea.Default);
 
         builder.AddSingleton<IConfiguration>(configuration);
 

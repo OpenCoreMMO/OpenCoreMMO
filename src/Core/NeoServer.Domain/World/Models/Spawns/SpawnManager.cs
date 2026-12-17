@@ -1,59 +1,84 @@
 ﻿using NeoServer.Domain.Common.Contracts.Creatures;
 using NeoServer.Domain.Common.Contracts.World;
+using NeoServer.Domain.Common.Creatures;
+using NeoServer.Domain.Creatures.Player;
 
 namespace NeoServer.Domain.World.Models.Spawns;
 
-public class SpawnManager
+public class SpawnManager(
+    World world,
+    IMap map,
+    ICreatureGameInstance creatureGameInstance,
+    ICreatureFactory creatureFactory,
+    TimeProvider timeProvider = null)
 {
-    private readonly ICreatureFactory _creatureFactory;
-    private readonly ICreatureGameInstance _creatureGameInstance;
-    private readonly IMap _map;
-    private readonly World _world;
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
-    public SpawnManager(World world, IMap map, ICreatureGameInstance creatureGameInstance,
-        ICreatureFactory creatureFactory)
-    {
-        _world = world;
-
-        _map = map;
-        _creatureGameInstance = creatureGameInstance;
-        _creatureFactory = creatureFactory;
-    }
-
+    /// <summary>
+    ///     Brings back the monsters whose spawn time has passed since they died or despawned. While the spawn is
+    ///     blocked the monster stays away and its spawn time starts again.
+    /// </summary>
     public void Respawn()
     {
-        foreach (var respawn in _creatureGameInstance.AllKilledMonsters())
-        {
-            var monster = respawn.Item1;
-            var deathTime = respawn.Item2;
+        var now = _timeProvider.GetUtcNow();
 
+        foreach (var (monster, waitingSince) in creatureGameInstance.AllKilledMonsters())
+        {
             if (monster.Spawn is not null)
             {
                 var spawnTime = TimeSpan.FromSeconds(monster.Spawn.SpawnTime);
 
-                if (DateTime.UtcNow.TimeOfDay < deathTime + spawnTime) continue;
-                if (_map.ArePlayersAround(monster.Location)) continue;
+                if (now < waitingSince + spawnTime) continue;
+
+                if (IsSpawnBlocked(monster))
+                {
+                    creatureGameInstance.RestartRespawnTimer(monster.CreatureId);
+                    continue;
+                }
             }
 
-            if (_creatureGameInstance.TryRemoveFromKilledMonsters(monster.CreatureId)) monster.Reborn();
+            if (creatureGameInstance.TryRemoveFromKilledMonsters(monster.CreatureId))
+            {
+                monster.Reborn();
+            }
         }
+    }
+
+    /// <summary>
+    ///     A spawn is blocked while a player has it on screen, unless that player is ignored by monsters or the monster
+    ///     ignores the spawn block.
+    /// </summary>
+    private bool IsSpawnBlocked(IMonster monster)
+    {
+        if (monster.Metadata.HasFlag(CreatureFlagAttribute.IgnoreSpawnBlock)) return false;
+
+        var spawnLocation = monster.Spawn.Location;
+
+        foreach (var spectator in map.GetPlayersAtPositionZone(spawnLocation))
+        {
+            if (spectator is not IPlayer player) continue;
+            if (player.Group.FlagIsEnabled(PlayerFlag.IgnoredByMonsters)) continue;
+            if (player.CanSee(spawnLocation)) return true;
+        }
+
+        return false;
     }
 
     public void StartSpawn()
     {
-        var monsters = _world.Spawns
+        var monsters = world.Spawns
             .Where(x => x.Monsters is not null)
             .SelectMany(x => x.Monsters)
             .ToList();
 
-        var npcs = _world.Spawns
+        var npcs = world.Spawns
             .Where(x => x.Npcs is not null)
             .SelectMany(x => x.Npcs)
             .ToList();
 
         foreach (var monsterToSpawn in monsters)
         {
-            var monster = _creatureFactory.CreateMonster(monsterToSpawn.Name, monsterToSpawn.Spawn);
+            var monster = creatureFactory.CreateMonster(monsterToSpawn.Name, monsterToSpawn.Spawn);
 
             if (monster == null) continue;
             monster.Born(monsterToSpawn.Spawn.Location);
@@ -61,10 +86,10 @@ public class SpawnManager
 
         foreach (var npcToSpawn in npcs)
         {
-            var npc = _creatureFactory.CreateNpc(npcToSpawn.Name, npcToSpawn.Spawn);
+            var npc = creatureFactory.CreateNpc(npcToSpawn.Name, npcToSpawn.Spawn);
             if (npc is null) continue;
 
-            _creatureGameInstance.Add(npc);
+            creatureGameInstance.Add(npc);
             PlaceCreature(npcToSpawn, npc);
         }
     }
@@ -72,6 +97,6 @@ public class SpawnManager
     private void PlaceCreature(ISpawn.ICreature monsterToSpawn, ICreature creature)
     {
         creature.SetNewLocation(monsterToSpawn.Spawn.Location);
-        _map.PlaceCreature(creature);
+        map.PlaceCreature(creature);
     }
 }

@@ -382,20 +382,6 @@ public class Map : IMap
     }
 
     /// <summary>
-    ///     Checks if there are any players around the specified location who can see it.
-    /// </summary>
-    /// <param name="location">The location to check for nearby players.</param>
-    /// <returns>Returns true if there are players around the location who can see it; otherwise, false.</returns>
-    public bool ArePlayersAround(Location location)
-    {
-        foreach (var player in GetPlayersAtPositionZone(location))
-            if (player.CanSee(location))
-                return true;
-
-        return false;
-    }
-
-    /// <summary>
     ///     Determines whether the specified creature can move in the given direction based on the provided tile enter rule.
     /// </summary>
     /// <param name="creature">The creature attempting to move.</param>
