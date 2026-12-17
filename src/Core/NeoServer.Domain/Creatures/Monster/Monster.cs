@@ -329,7 +329,9 @@ public class Monster : WalkableMonster, IMonster
                 return;
             }
 
-            State = Cooldowns.Expired(CooldownType.Awaken) ? MonsterState.Sleeping : MonsterState.RandomlyWalking;
+            // A sleeping monster stops thinking, so one outside its spawn area stays awake until its next think despawns it
+            var canSleep = Cooldowns.Expired(CooldownType.Awaken) && IsInsideSpawnArea(Location);
+            State = canSleep ? MonsterState.Sleeping : MonsterState.RandomlyWalking;
             return;
         }
 

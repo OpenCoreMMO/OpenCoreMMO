@@ -347,6 +347,60 @@ public class MonsterDespawnTests
         player.FollowCreature.Should().BeNull();
     }
 
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    [ThreadBlocking]
+    public void Monster_that_loses_its_target_just_outside_its_spawn_area_stays_awake_and_despawns_on_its_next_think()
+    {
+        // Arrange
+        var edgeOfSpawnArea = new Location(250, 200, 7);
+        var map = MapTestDataBuilder.Build(245, 255, 195, 205, 7, 7);
+        var monster = BuildMonsterAt(map, edgeOfSpawnArea);
+        var player = PlacePlayer(map, new Location(253, 200, 7));
+        SetUpDespawnHandler(map, CreateCreatureGameInstance());
+
+        var monsterStateService = BuildMonsterStateService(map);
+        var creatureMovementService = new CreatureMovementService(map, new CylinderOperation(map),
+            new CreatureMovementValidation(map), new Mock<IStaticToDynamicTileService>().Object);
+
+        monsterStateService.UpdateState(monster);
+        creatureMovementService.MoveCreature(monster);
+        var locationAfterChaseStep = monster.Location;
+
+        // Act: its target logs out before the monster thinks again
+        map.RemoveCreature(player);
+        monster.OnSpectatorLoggedOut(player);
+        var keepsThinking = monster.IsThinking();
+        monsterStateService.UpdateState(monster);
+
+        // Assert
+        locationAfterChaseStep.X.Should().Be(251);
+        keepsThinking.Should().BeTrue();
+        monster.IsDespawned.Should().BeTrue();
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    [ThreadBlocking]
+    public void Monster_inside_its_spawn_area_falls_asleep_when_it_loses_its_target()
+    {
+        // Arrange
+        var map = MapTestDataBuilder.Build(195, 210, 195, 205, 7, 7);
+        var monster = BuildMonsterAt(map, new Location(201, 200, 7));
+        var player = PlacePlayer(map, new Location(203, 200, 7));
+        SetUpDespawnHandler(map, CreateCreatureGameInstance());
+        var wasAwake = !monster.IsSleeping;
+
+        // Act
+        map.RemoveCreature(player);
+        monster.OnSpectatorLoggedOut(player);
+
+        // Assert
+        wasAwake.Should().BeTrue();
+        monster.IsSleeping.Should().BeTrue();
+        monster.IsDespawned.Should().BeFalse();
+    }
+
     private static IMonster BuildMonsterAt(IMap map, Location location, MonsterSpawnArea spawnArea = null)
     {
         var monster = MonsterTestDataBuilder.Build(map: map, spawn: new SpawnPoint(SpawnLocation, 60),
