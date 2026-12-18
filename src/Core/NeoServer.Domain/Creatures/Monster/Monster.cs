@@ -196,6 +196,10 @@ public class Monster : WalkableMonster, IMonster
 
     public override void OnSpectatorChangedVisibility(ICreature spectator)
     {
+        // Dismissing a monster ends its invisibility, which reports a visibility change to the monster itself. A monster
+        // leaving the world must not pick a target back up from it, or it keeps attacking after it is gone.
+        if (IsDead || IsDespawned) return;
+
         if (spectator is not ICombatActor target) return;
 
         if (CanSee(spectator))

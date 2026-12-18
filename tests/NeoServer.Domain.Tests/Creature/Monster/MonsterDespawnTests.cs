@@ -1,4 +1,5 @@
 using Moq;
+using NeoServer.Domain.Combat.Defenses;
 using NeoServer.Domain.Common;
 using NeoServer.Domain.Common.Contracts.Creatures;
 using NeoServer.Domain.Common.Contracts.Services;
@@ -254,6 +255,65 @@ public class MonsterDespawnTests
 
         // Assert
         creatureGameInstance.AllKilledMonsters().Select(x => x.Item1).Should().Equal(master);
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    [ThreadBlocking]
+    public void Invisible_summon_stops_attacking_when_its_master_despawns()
+    {
+        // Arrange
+        var map = MapTestDataBuilder.Build(245, 255, 195, 205, 7, 7);
+        var master = BuildMonsterAt(map, new Location(251, 200, 7));
+        var player = PlacePlayer(map, new Location(253, 200, 7));
+
+        var summon = MonsterTestDataBuilder.BuildSummon(master, map: map);
+        summon.SetNewLocation(new Location(252, 201, 7));
+        map.PlaceCreature(summon);
+
+        SetUpDespawnHandler(map, CreateCreatureGameInstance());
+        EventAggregatorTestHelper.AddHandler<CreatureChangedVisibilityEvent>(
+            new CreatureChangedVisibilityEventHandler(map).Handle);
+
+        master.SetAttackTarget(player);
+        new InvisibleCombatDefense(9000, EffectT.GlitterBlue).Defend(summon);
+        var wasAttacking = summon.IsAttacking;
+
+        // Act
+        BuildMonsterStateService(map).UpdateState(master);
+
+        // Assert
+        wasAttacking.Should().BeTrue();
+        summon.IsAttacking.Should().BeFalse();
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    [ThreadBlocking]
+    public void Invisible_monster_stops_thinking_when_it_despawns()
+    {
+        // Arrange
+        var map = MapTestDataBuilder.Build(245, 255, 195, 205, 7, 7);
+        var monster = BuildMonsterAt(map, new Location(251, 200, 7));
+
+        var creatureGameInstance = CreateCreatureGameInstance();
+        SetUpDespawnHandler(map, creatureGameInstance);
+        EventAggregatorTestHelper.AddHandler<MonsterStateChangedEvent>(
+            new MonsterStateChangedEventHandler(creatureGameInstance).Handle);
+        EventAggregatorTestHelper.AddHandler<CreatureChangedVisibilityEvent>(
+            new CreatureChangedVisibilityEventHandler(map).Handle);
+
+        PlacePlayer(map, new Location(253, 200, 7));
+        new InvisibleCombatDefense(9000, EffectT.GlitterBlue).Defend(monster);
+        var wasThinking = monster.IsThinking();
+
+        // Act
+        BuildMonsterStateService(map).UpdateState(monster);
+
+        // Assert
+        wasThinking.Should().BeTrue();
+        monster.IsThinking().Should().BeFalse();
+        creatureGameInstance.TryGetCreature(monster.CreatureId, out _).Should().BeFalse();
     }
 
     [Fact]

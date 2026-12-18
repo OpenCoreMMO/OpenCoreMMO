@@ -61,9 +61,9 @@ public static class MonsterTestDataBuilder
     }
 
     public static IMonster BuildSummon(ICreature master, ushort minDamage = 10, ushort maxDamage = 100,
-        byte targetDistance = 1)
+        byte targetDistance = 1, IMap? map = null)
     {
-        var map = MapTestDataBuilder.Build(100, 110, 100, 110, 7, 7);
+        map ??= MapTestDataBuilder.Build(100, 110, 100, 110, 7, 7);
         var pathFinder = new PathFinder(map);
 
         var mapTool = new MapTool(map, pathFinder);
