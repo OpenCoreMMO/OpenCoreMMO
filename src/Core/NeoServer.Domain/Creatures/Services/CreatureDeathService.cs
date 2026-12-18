@@ -48,14 +48,19 @@ public class CreatureDeathService(
     {
         creature.Corpse ??= itemFactory.CreateLootCorpse(creature.CorpseType, creature.Location, new Loot([]), killer);
 
-        if (creature.Corpse is not IItem corpse) return;
+        // No corpse is created for a creature whose corpse id is 0 (or isn't a known item), but it still leaves the map
+        var corpse = creature.Corpse as IItem;
 
         if (creature is IWalkableCreature walkable)
         {
-            walkable.Tile.AddItem(corpse);
+            if (corpse is not null)
+            {
+                walkable.Tile.AddItem(corpse);
+            }
+
             map.RemoveCreature(creature);
         }
 
-        corpse.Decay?.StartDecay();
+        corpse?.Decay?.StartDecay();
     }
 }
