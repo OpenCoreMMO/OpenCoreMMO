@@ -5,6 +5,7 @@ using NeoServer.Domain.Common.Contracts.World;
 using NeoServer.Domain.Common.Creatures;
 using NeoServer.Domain.Common.Item;
 using NeoServer.Domain.Common.Location.Structs;
+using NeoServer.Domain.Creatures;
 using NeoServer.Domain.Creatures.Monster;
 using NeoServer.Domain.Creatures.Monster.Combat;
 using NeoServer.Domain.Creatures.Monster.Summon;
@@ -19,7 +20,7 @@ public static class MonsterTestDataBuilder
 {
     public static IMonster Build(uint maxHealth = 100, ushort speed = 200, IMap? map = null, bool isHostile = true,
         Dictionary<CreatureFlagAttribute, ushort>? flags = null, string? name = null, ISpawnPoint? spawn = null,
-        bool withoutSpawn = false, MonsterSpawnArea? spawnArea = null)
+        bool withoutSpawn = false, MonsterSpawnArea? spawnArea = null, ushort? corpseId = null)
     {
         map ??= MapTestDataBuilder.Build(100, 110, 100, 110, 7, 7);
         var pathFinder = new PathFinder(map);
@@ -56,6 +57,11 @@ public static class MonsterTestDataBuilder
         if (flags != null)
             foreach (var flag in flags)
                 monsterType.Flags[flag.Key] = flag.Value;
+
+        if (corpseId is not null)
+        {
+            monsterType.Look = new Dictionary<LookType, ushort> { [LookType.Corpse] = corpseId.Value };
+        }
 
         return new Monster(monsterType, mapTool, spawnPoint, spawnArea);
     }
