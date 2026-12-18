@@ -304,7 +304,7 @@ Each use case includes preconditions, steps, expected outcomes, and relevant ass
 
 **Preconditions:**
 
-- Account has BanishedAt set.
+- Account has BanishedAt set, and its ban has not ended: BanishedEndAt is empty (permanent) or still in the future.
 
 **Steps:**
 
@@ -606,3 +606,21 @@ Each use case includes preconditions, steps, expected outcomes, and relevant ass
 **Assertions/Validations:**
 
 - Check DB online status; log error.
+
+## 33. Edge Case: Account Ban Has Ended
+
+**Preconditions:**
+
+- Account has BanishedAt set and BanishedEndAt in the past.
+
+**Steps:**
+
+1. Valid credentials for the account whose ban has ended.
+
+**Expected Outcomes:**
+
+- Login succeeds as it does for an account that was never banned.
+
+**Assertions/Validations:**
+
+- Player is loaded and placed on the map; no disconnect packet sent.

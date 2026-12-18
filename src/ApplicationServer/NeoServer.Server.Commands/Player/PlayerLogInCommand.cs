@@ -15,7 +15,6 @@ using NeoServer.Server.Common.Contracts;
 using NeoServer.Server.Common.Contracts.Commands;
 using NeoServer.Server.Common.Contracts.Network;
 using NeoServer.Server.Common.Contracts.Scripts;
-using NeoServer.Server.Common.Enums;
 using NeoServer.Server.Configurations;
 using NeoServer.Server.Services;
 using Serilog;
@@ -36,7 +35,7 @@ public class PlayerLogInCommand(
     IAccountRepository accountRepository,
     ServerConfiguration serverConfiguration,
     ClientConfiguration clientConfiguration,
-    IIpBansRepository ipBansRepository,
+    LoginRestrictionService loginRestrictionService,
     IWaitingQueueManager waitingQueueManager,
     GameConfiguration gameConfiguration)
     : ICommand
@@ -54,20 +53,11 @@ public class PlayerLogInCommand(
         if (request.Version < serverConfiguration.MinVersion || request.Version > serverConfiguration.Version)
             return (false, $"Only clients with protocol {serverConfiguration.Version} allowed!");
 
-        switch (game.State)
+        var restrictionMessage = await loginRestrictionService.GetRestrictionMessage(connection.Ip);
+        if (restrictionMessage is not null)
         {
-            case GameState.Opening:
-                return (false, "Gameworld is starting up. Please wait.");
-            case GameState.Maintaining:
-                return (false, "Gameworld is under maintenance. Please re-connect in a while.");
-            case GameState.Closed:
-                return (false, "Server is currently closed. Please try again later.");
+            return (false, restrictionMessage);
         }
-
-        var existBan = await ipBansRepository.ExistBan(connection.Ip.Split(":")[0]);
-        if (existBan is not null)
-            return (false,
-                $"Your IP address {existBan.Ip} has been banished until {existBan.ExpiresAt:MM/dd/yyyy}.\nReason: {existBan.Reason}");
 
         var playerRecord = await accountRepository.GetPlayer(request.Account, request.Password, request.CharacterName,
             includeKillsLastMonth: true);
@@ -93,7 +83,7 @@ public class PlayerLogInCommand(
             }
         }
 
-        if (playerRecord.Account.BanishedAt is not null)
+        if (playerRecord.Account.IsBanished(DateTime.UtcNow))
             return (false, "Your account is banned.");
 
         if (!waitingQueueManager.CanLogin(playerRecord, out var currentSlot))

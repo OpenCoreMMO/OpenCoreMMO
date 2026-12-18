@@ -112,7 +112,10 @@ public class AccountRepository(DbContextOptions<NeoContext> contextOptions, ILog
             .ExecuteUpdateAsync(x
                 => x.SetProperty(y => y.BannedBy, bannedByAccountId)
                     .SetProperty(y => y.BanishmentReason, reason)
-                    .SetProperty(y => y.BanishedAt, DateTime.UtcNow));
+                    .SetProperty(y => y.BanishedAt, DateTime.UtcNow)
+                    // No end date makes the ban permanent. An end date left over from an earlier ban would
+                    // otherwise make this one count as already over.
+                    .SetProperty(y => y.BanishedEndAt, (DateTime?)null));
     }
 
     #endregion

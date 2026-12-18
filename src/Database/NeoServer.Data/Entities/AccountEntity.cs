@@ -32,4 +32,14 @@ public sealed class AccountEntity
         return !string.IsNullOrWhiteSpace(EmailAddress) &&
                !string.IsNullOrWhiteSpace(Password);
     }
+
+    /// <summary>
+    ///     Tells whether the account is banished at the given moment. A banishment without an end date is permanent;
+    ///     one with an end date lasts until that moment, and an account is no longer banished once it has passed.
+    /// </summary>
+    /// <param name="utcNow">The moment to check, in UTC.</param>
+    public bool IsBanished(DateTime utcNow)
+    {
+        return BanishedAt is not null && (BanishedEndAt is null || BanishedEndAt > utcNow);
+    }
 }

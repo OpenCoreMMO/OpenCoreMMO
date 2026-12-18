@@ -1,32 +1,43 @@
-﻿using NeoServer.Data.Interfaces;
+﻿using System;
+using System.Threading.Tasks;
+using NeoServer.Data.Interfaces;
 using NeoServer.Networking.Handlers.ClientVersion;
 using NeoServer.Networking.Packets.Incoming;
 using NeoServer.Networking.Packets.Outgoing.Login;
+using NeoServer.Server.Commands.Player;
 using NeoServer.Server.Common.Contracts.Network;
 using NeoServer.Server.Configurations;
+using Serilog;
 
 namespace NeoServer.Networking.Handlers.LogIn;
 
-public class AccountLoginHandler : PacketHandler
+public class AccountLoginHandler(
+    IAccountRepository accountRepository,
+    LoginRestrictionService loginRestrictionService,
+    ServerConfiguration serverConfiguration,
+    ClientProtocolVersion clientProtocolVersion,
+    ILogger logger) : PacketHandler
 {
-    private readonly ClientProtocolVersion _clientProtocolVersion;
-    private readonly IAccountRepository _repositoryNeo;
-    private readonly ServerConfiguration _serverConfiguration;
-
-    public AccountLoginHandler(IAccountRepository repositoryNeo, ServerConfiguration serverConfiguration,
-        ClientProtocolVersion clientProtocolVersion)
+    public override async void HandleMessage(IReadOnlyNetworkMessage message, IConnection connection)
     {
-        _repositoryNeo = repositoryNeo;
-        _serverConfiguration = serverConfiguration;
-        _clientProtocolVersion = clientProtocolVersion;
+        // Nothing catches an exception that leaves an async void method, so it would take the whole server down.
+        try
+        {
+            await HandleAccountLogin(message, connection);
+        }
+        catch (Exception exception)
+        {
+            logger.Error(exception, "Error processing account login request from {Ip}", connection.Ip);
+            connection.Close();
+        }
     }
 
-    public override async void HandleMessage(IReadOnlyNetworkMessage message, IConnection connection)
+    private async Task HandleAccountLogin(IReadOnlyNetworkMessage message, IConnection connection)
     {
         var account = new AccountLoginPacket(message);
         connection.SetXtea(account.Xtea);
 
-        if (!_clientProtocolVersion.IsSupported(account.ProtocolVersion))
+        if (!clientProtocolVersion.IsSupported(account.ProtocolVersion))
         {
             connection.Disconnect($"Client protocol version {account.ProtocolVersion} is not supported.");
             return;
@@ -45,7 +56,14 @@ public class AccountLoginHandler : PacketHandler
             return;
         }
 
-        var foundedAccount = await _repositoryNeo.GetAccount(account.Account, account.Password);
+        var restrictionMessage = await loginRestrictionService.GetRestrictionMessage(connection.Ip);
+        if (restrictionMessage is not null)
+        {
+            connection.Disconnect(restrictionMessage);
+            return;
+        }
+
+        var foundedAccount = await accountRepository.GetAccount(account.Account, account.Password);
 
         if (foundedAccount == null)
         {
@@ -53,7 +71,7 @@ public class AccountLoginHandler : PacketHandler
             return;
         }
 
-        if (foundedAccount.BanishedAt is not null)
+        if (foundedAccount.IsBanished(DateTime.UtcNow))
         {
             var untilMessage = foundedAccount.BanishedEndAt.HasValue
                 ? $" until {foundedAccount.BanishedEndAt!.Value:MM/dd/yyyy}."
@@ -64,7 +82,7 @@ public class AccountLoginHandler : PacketHandler
             return;
         }
 
-        connection.Send(new CharacterListPacket(foundedAccount, _serverConfiguration.ServerName,
-            _serverConfiguration.ServerIp, (ushort)_serverConfiguration.ServerGamePort));
+        connection.Send(new CharacterListPacket(foundedAccount, serverConfiguration.ServerName,
+            serverConfiguration.ServerIp, (ushort)serverConfiguration.ServerGamePort));
     }
 }
