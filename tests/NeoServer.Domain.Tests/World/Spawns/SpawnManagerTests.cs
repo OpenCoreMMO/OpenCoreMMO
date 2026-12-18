@@ -177,6 +177,49 @@ public class SpawnManagerTests
     [Fact]
     [Trait("Category", "EdgeCase")]
     [ThreadBlocking]
+    public void Monster_respawns_once_a_player_ignored_by_monsters_leaves_its_spawn_tile()
+    {
+        // Arrange
+        var scenario = DespawnedMonsterScenario.Create();
+        var player = scenario.PlacePlayer(SpawnLocation);
+        player.Group.EnableFlag(PlayerFlag.IgnoredByMonsters);
+        scenario.Clock.Advance(SpawnTime);
+        scenario.SpawnManager.Respawn();
+
+        scenario.Map.RemoveCreature(player);
+        scenario.Clock.Advance(SpawnTime);
+
+        // Act
+        scenario.SpawnManager.Respawn();
+
+        // Assert
+        scenario.SpawnTile.HasCreature(scenario.Monster).Should().BeTrue();
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    [ThreadBlocking]
+    public void Monster_that_ignores_the_spawn_block_respawns_once_a_player_leaves_its_spawn_tile()
+    {
+        // Arrange
+        var scenario = DespawnedMonsterScenario.Create(ignoresSpawnBlock: true);
+        var player = scenario.PlacePlayer(SpawnLocation);
+        scenario.Clock.Advance(SpawnTime);
+        scenario.SpawnManager.Respawn();
+
+        scenario.Map.RemoveCreature(player);
+        scenario.Clock.Advance(SpawnTime);
+
+        // Act
+        scenario.SpawnManager.Respawn();
+
+        // Assert
+        scenario.SpawnTile.HasCreature(scenario.Monster).Should().BeTrue();
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    [ThreadBlocking]
     public void Player_where_the_monster_despawned_does_not_block_its_spawn()
     {
         // Arrange
