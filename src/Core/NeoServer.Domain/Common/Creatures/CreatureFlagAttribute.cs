@@ -16,5 +16,6 @@ public enum CreatureFlagAttribute : byte
     None,
     LightColor,
     IsBoss,
-    RewardBoss
+    RewardBoss,
+    IgnoreSpawnBlock
 }

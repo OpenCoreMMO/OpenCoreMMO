@@ -12,15 +12,17 @@ public class CreatureGameInstance : ICreatureGameInstance
     private readonly Dictionary<uint, ICreature> _creatures;
 
     private readonly List<ICreature>[] _creaturesCheck;
-    private readonly Dictionary<uint, Tuple<IMonster, TimeSpan>> _killedMonsters;
+    private readonly Dictionary<uint, Tuple<IMonster, DateTimeOffset>> _killedMonsters;
     private readonly ILogger _logger;
     private readonly Dictionary<uint, IPlayer> _playersLogged;
+    private readonly TimeProvider _timeProvider;
 
-    public CreatureGameInstance(ILogger logger)
+    public CreatureGameInstance(ILogger logger, TimeProvider timeProvider = null)
     {
         _logger = logger;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _creatures = new Dictionary<uint, ICreature>();
-        _killedMonsters = new Dictionary<uint, Tuple<IMonster, TimeSpan>>();
+        _killedMonsters = new Dictionary<uint, Tuple<IMonster, DateTimeOffset>>();
         _playersLogged = new Dictionary<uint, IPlayer>();
 
         _creaturesCheck = new List<ICreature>[CREATURE_COUNT];
@@ -44,7 +46,15 @@ public class CreatureGameInstance : ICreatureGameInstance
     {
         if (!monster.BornFromSpawn) return;
 
-        _killedMonsters.TryAdd(monster.CreatureId, new Tuple<IMonster, TimeSpan>(monster, DateTime.UtcNow.TimeOfDay));
+        _killedMonsters.TryAdd(monster.CreatureId,
+            new Tuple<IMonster, DateTimeOffset>(monster, _timeProvider.GetUtcNow()));
+    }
+
+    public void RestartRespawnTimer(uint id)
+    {
+        if (!_killedMonsters.TryGetValue(id, out var killedMonster)) return;
+
+        _killedMonsters[id] = new Tuple<IMonster, DateTimeOffset>(killedMonster.Item1, _timeProvider.GetUtcNow());
     }
 
     public bool TryGetCreature(uint id, out ICreature creature)
@@ -72,7 +82,7 @@ public class CreatureGameInstance : ICreatureGameInstance
         return _playersLogged.Count;
     }
 
-    public ImmutableList<Tuple<IMonster, TimeSpan>> AllKilledMonsters()
+    public ImmutableList<Tuple<IMonster, DateTimeOffset>> AllKilledMonsters()
     {
         return _killedMonsters.Values.ToImmutableList();
     }

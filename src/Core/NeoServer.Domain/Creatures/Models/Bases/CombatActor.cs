@@ -242,6 +242,8 @@ public abstract class CombatActor(ICreatureType type, IMapTool mapTool, Outfit o
 
         if (target is Player.Player { Online: false }) return true;
 
+        if (target is IMonster { IsDespawned: true }) return true;
+
         if (!CanSee(target.Location) || !Location.SameFloorAs(target.Location)) return true;
 
         if (!CanSeeInvisible && !CanSee(target)) return true;

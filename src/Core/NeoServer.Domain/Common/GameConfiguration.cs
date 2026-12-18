@@ -1,4 +1,5 @@
 using NeoServer.Domain.Combat;
+using NeoServer.Domain.Creatures.Monster;
 
 namespace NeoServer.Domain.Common;
 
@@ -17,7 +18,8 @@ public record GameConfiguration(
     CombatConfiguration Combat = null,
     ReportConfiguration Report = null,
     YellConfiguration Yell = null,
-    HouseConfiguration House = null
+    HouseConfiguration House = null,
+    MonsterSpawnArea MonsterSpawnArea = null
 );
 
 public record CombatConfiguration(

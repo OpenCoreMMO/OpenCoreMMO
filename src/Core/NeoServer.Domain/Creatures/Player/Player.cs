@@ -538,6 +538,25 @@ public class Player : CombatActor, IPlayer
         base.OnSpectatorDies(spectator);
     }
 
+    /// <summary>
+    ///     A creature that disappears has been taken off the map: it despawned, logged out, died or a script removed it.
+    ///     A player attacking or following it loses it right away instead of on its next think.
+    /// </summary>
+    public override void OnCreatureDisappear(ICreature creature)
+    {
+        if (Equals(creature, CurrentTarget))
+        {
+            LoseTarget();
+        }
+
+        if (Equals(creature, FollowCreature))
+        {
+            StopFollowing();
+        }
+
+        base.OnCreatureDisappear(creature);
+    }
+
     public override bool CanSee(ICreature otherCreature)
     {
         if (otherCreature is null) return false;
@@ -1543,12 +1562,22 @@ public class Player : CombatActor, IPlayer
     {
         if (!IsTargetLost()) return;
 
-        var showError = CurrentTarget is not ICombatActor { IsDead: true };
+        LoseTarget();
+    }
+
+    /// <summary>
+    ///     Stops attacking and following the current target and tells the player "Target lost.", unless the target died.
+    /// </summary>
+    private void LoseTarget()
+    {
+        var targetDied = CurrentTarget is ICombatActor { IsDead: true };
 
         StopAttack();
         StopFollowing();
 
-        if (showError) OperationFailService.Send(this, InvalidOperation.TargetLost);
+        if (targetDied) return;
+
+        OperationFailService.Send(this, InvalidOperation.TargetLost);
     }
 
 

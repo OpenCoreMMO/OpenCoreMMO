@@ -1,4 +1,11 @@
+using NeoServer.Domain.Common;
+using NeoServer.Domain.Common.Combat.Structs;
+using NeoServer.Domain.Common.Contracts.Creatures;
+using NeoServer.Domain.Common.Contracts.World;
+using NeoServer.Domain.Common.Item;
 using NeoServer.Domain.Common.Location.Structs;
+using NeoServer.Domain.Creatures.Events;
+using NeoServer.Domain.Creatures.Events.Monster;
 using NeoServer.Domain.Creatures.Player;
 using NeoServer.Domain.Tests.Helpers;
 using NeoServer.Domain.Tests.Helpers.Map;
@@ -125,6 +132,94 @@ public class TargetLostTests
     }
 
     [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Player_keeps_attacking_another_player_who_moves_within_sight()
+    {
+        // Arrange
+        var player = PlayerTestDataBuilder.Build();
+        player.SetNewLocation(new Location(105, 105, 7));
+        var targetPlayer = PlayerTestDataBuilder.Build(2, "TargetPlayer");
+        targetPlayer.SetNewLocation(new Location(105, 106, 7));
+        player.SetAttackTarget(targetPlayer);
+
+        // Act
+        targetPlayer.SetNewLocation(new Location(107, 107, 7));
+        player.OnSpectatorMoved(targetPlayer);
+
+        // Assert
+        player.CurrentTarget.Should().Be(targetPlayer);
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    [ThreadBlocking]
+    public void Player_loses_target_when_target_despawns()
+    {
+        //arrange
+        var map = MapTestDataBuilder.Build(100, 110, 100, 110, 7, 7);
+        var player = PlayerTestDataBuilder.Build();
+        player.SetNewLocation(new Location(105, 105, 7));
+        var monster = MonsterTestDataBuilder.Build(map: map);
+        monster.SetNewLocation(new Location(105, 106, 7));
+        EventAggregatorTestHelper.SetupEventAggregator<MonsterDespawnedEvent>(_ => { });
+
+        player.SetAttackTarget(monster);
+
+        //act
+        monster.Despawn();
+        player.Think(1);
+
+        //assert
+        player.CurrentTarget.Should().BeNull();
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    [ThreadBlocking]
+    public void Player_gets_target_lost_as_soon_as_target_is_removed_from_the_map()
+    {
+        //arrange
+        EventAggregatorTestHelper.SetupEventAggregator<CreatureDisappearEvent>(_ => { });
+        var map = MapTestDataBuilder.Build(100, 110, 100, 110, 7, 7);
+        var player = PlacePlayer(map, new Location(105, 105, 7));
+        var monster = PlaceMonster(map, new Location(105, 107, 7));
+        player.SetAttackTarget(monster);
+
+        using var invalidOperations = new InvalidOperationRecorder(player);
+
+        //act
+        map.RemoveCreature(monster);
+
+        //assert
+        player.IsAttacking.Should().BeFalse();
+        invalidOperations.Operations.Should().Equal(InvalidOperation.TargetLost);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    [ThreadBlocking]
+    public void Player_drops_dead_target_without_target_lost_when_it_is_removed_from_the_map()
+    {
+        //arrange
+        EventAggregatorTestHelper.SetupEventAggregator<CreatureDisappearEvent>(_ => { });
+        var map = MapTestDataBuilder.Build(100, 110, 100, 110, 7, 7);
+        var player = PlacePlayer(map, new Location(105, 105, 7));
+        var monster = PlaceMonster(map, new Location(105, 107, 7), maxHealth: 1);
+        var killer = PlayerTestDataBuilder.Build(2, "Killer", map: map);
+        player.SetAttackTarget(monster);
+        monster.TakeDamage(killer, new CombatDamage(200, DamageType.Physical));
+
+        using var invalidOperations = new InvalidOperationRecorder(player);
+
+        //act
+        map.RemoveCreature(monster);
+
+        //assert
+        player.IsAttacking.Should().BeFalse();
+        invalidOperations.Operations.Should().BeEmpty();
+    }
+
+    [Fact]
     public void Player_stops_attack_when_HandleTargetLost_is_called()
     {
         //arrange
@@ -246,5 +341,21 @@ public class TargetLostTests
         //act & assert
         player.IsTargetLost().Should().BeFalse();
         player.CurrentTarget.Should().Be(monster);
+    }
+
+    private static IPlayer PlacePlayer(IMap map, Location location)
+    {
+        var player = PlayerTestDataBuilder.Build(map: map);
+        player.SetNewLocation(location);
+        map.PlaceCreature(player);
+        return player;
+    }
+
+    private static IMonster PlaceMonster(IMap map, Location location, uint maxHealth = 100)
+    {
+        var monster = MonsterTestDataBuilder.Build(maxHealth, map: map);
+        monster.SetNewLocation(location);
+        map.PlaceCreature(monster);
+        return monster;
     }
 }

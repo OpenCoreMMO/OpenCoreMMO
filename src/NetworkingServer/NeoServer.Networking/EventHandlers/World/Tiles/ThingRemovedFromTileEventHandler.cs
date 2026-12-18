@@ -41,8 +41,8 @@ public class ThingRemovedFromTileEventHandler(IGameServer game, IScriptManager s
 
             var stackPosition = spectator.FromStackPosition;
 
-            // if the player is not dead, show a puff effect
-            if (thing is IPlayer { IsDead: false } or IMonster { IsSummon: true })
+            // players logging out, summons and despawned monsters leave no corpse, so they vanish in a puff
+            if (thing is IPlayer { IsDead: false } or IMonster { IsSummon: true } or IMonster { IsDespawned: true })
             {
                 connection.OutgoingPackets.Enqueue(new MagicEffectPacket(tile.Location, EffectT.Puff));
             }

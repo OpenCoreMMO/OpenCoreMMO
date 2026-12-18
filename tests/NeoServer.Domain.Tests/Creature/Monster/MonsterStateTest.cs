@@ -22,6 +22,7 @@ public class MonsterStateTest
     {
         //arrange
         var monster = MonsterTestDataBuilder.Build();
+        monster.SetNewLocation(new Location(105, 105, 7)); // the builder's default spawn point
 
         //act
         monster.UpdateState();

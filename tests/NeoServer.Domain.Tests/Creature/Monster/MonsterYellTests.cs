@@ -1,6 +1,8 @@
 ﻿using AutoFixture;
 using NeoServer.Domain.Chat;
+using NeoServer.Domain.Common.Combat.Structs;
 using NeoServer.Domain.Common.Creatures;
+using NeoServer.Domain.Common.Item;
 using NeoServer.Domain.Creatures.Events;
 using NeoServer.Domain.Creatures.Monster.Combat;
 using NeoServer.Domain.Tests.Helpers;
@@ -40,5 +42,27 @@ public class MonsterYellTests
         monster.Yell([listener]);
 
         yelledMessage.Should().Be(sentence);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    [ThreadBlocking]
+    public void Dead_monster_does_not_yell()
+    {
+        // Arrange
+        var monster = MonsterTestDataBuilder.Build();
+        monster.Metadata.Voices = [new Voice(new Fixture().Create<string>(), SpeechType.Say)];
+        monster.Metadata.VoiceConfig = new IntervalChance(100, 100);
+        var listener = PlayerTestDataBuilder.Build();
+
+        var yelled = false;
+        EventAggregatorTestHelper.SetupEventAggregator<CreatureSayEvent>(_ => yelled = true);
+        monster.TakeDamage(listener, new CombatDamage(10_000, DamageType.Melee));
+
+        // Act
+        monster.Yell([listener]);
+
+        // Assert
+        yelled.Should().BeFalse();
     }
 }

@@ -13,7 +13,15 @@ public class MonsterStateService(
 {
     public void UpdateState(IMonster monster)
     {
-        if (monster.IsDead) return;
+        if (monster.IsDead || monster.IsDespawned) return;
+
+        // A monster that strayed too far from its spawn leaves the world and waits to respawn there
+        if (!monster.IsInsideSpawnArea(monster.Location))
+        {
+            monster.Despawn();
+            return;
+        }
+
         var monsterEntity = monster as Monster;
 
         // Update the monster's targets before updating the state

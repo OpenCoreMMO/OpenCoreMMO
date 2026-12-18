@@ -16,6 +16,14 @@ public static class EventAggregatorTestHelper
         return aggregator;
     }
 
+    /// <summary>
+    ///     Replaces the event aggregator with one that has no handlers, so no handler left by another test runs.
+    /// </summary>
+    public static EventAggregator SetupEmptyEventAggregator()
+    {
+        return CreateFreshAggregator();
+    }
+
     public static void AddHandler<TEvent>(Action<TEvent> onEvent) where TEvent : IEvent
     {
         var instanceField = typeof(EventAggregator).GetProperty("Instance", BindingFlags.NonPublic | BindingFlags.Static);

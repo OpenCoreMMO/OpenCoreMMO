@@ -102,6 +102,7 @@ public class MonsterConverter(
             "isboss" => CreatureFlagAttribute.IsBoss,
             "rewardboss" => CreatureFlagAttribute.RewardBoss,
             "lightcolor" => CreatureFlagAttribute.LightColor,
+            "ignorespawnblock" => CreatureFlagAttribute.IgnoreSpawnBlock,
             _ => CreatureFlagAttribute.None
         };
     }
