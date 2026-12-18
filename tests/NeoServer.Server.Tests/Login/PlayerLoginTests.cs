@@ -728,6 +728,70 @@ public class PlayerLoginTests
         await _context.SaveChangesAsync();
     }
 
+    [SkipOnGitHubActionsFact]
+    [Trait("Category", "ErrorCondition")]
+    public async Task Player_login_does_not_disconnect_online_character_when_password_is_wrong()
+    {
+        // Arrange
+        _game.Open();
+
+        var timestamp = (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var randomNumber = (byte)123;
+
+        var onlineConnection = CreateMockConnection(timestamp, randomNumber);
+        var (loggedIn, _) = await _command.Execute(CreatePlayerLogInRequest(timestamp, randomNumber),
+            onlineConnection.Object);
+        loggedIn.Should().BeTrue();
+
+        // Same account name and character name as the online player, but not the password
+        var wrongPasswordConnection = CreateMockConnection(timestamp, randomNumber);
+        var wrongPasswordRequest = CreatePlayerLogInRequest(timestamp, randomNumber);
+        wrongPasswordRequest.Password = "invalid";
+
+        // Act
+        var (success, message) = await _command.Execute(wrongPasswordRequest, wrongPasswordConnection.Object);
+
+        // Assert
+        success.Should().BeFalse();
+        message.Should().Be("Account name or password is not correct.");
+
+        // The online character keeps its connection
+        onlineConnection.Verify(c => c.Disconnect(It.IsAny<string>()), Times.Never);
+    }
+
+    [SkipOnGitHubActionsFact]
+    [Trait("Category", "ErrorCondition")]
+    public async Task Player_login_does_not_reveal_online_character_of_account_when_password_is_wrong()
+    {
+        // Arrange
+        _game.Open();
+
+        var account = _context.Accounts.Find(1);
+        account.AllowManyOnline = false;
+        await _context.SaveChangesAsync();
+
+        var timestamp = (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var randomNumber = (byte)123;
+
+        var onlineConnection = CreateMockConnection(timestamp, randomNumber);
+        var (loggedIn, _) = await _command.Execute(CreatePlayerLogInRequest(timestamp, randomNumber),
+            onlineConnection.Object);
+        loggedIn.Should().BeTrue();
+
+        // Another character of the same account, but not the password
+        var wrongPasswordConnection = CreateMockConnection(timestamp, randomNumber);
+        var wrongPasswordRequest = CreatePlayerLogInRequest(timestamp, randomNumber);
+        wrongPasswordRequest.CharacterName = "Druid Sample";
+        wrongPasswordRequest.Password = "invalid";
+
+        // Act
+        var (success, message) = await _command.Execute(wrongPasswordRequest, wrongPasswordConnection.Object);
+
+        // Assert
+        success.Should().BeFalse();
+        message.Should().Be("Account name or password is not correct.");
+    }
+
     #region Helper Methods
 
     private static Mock<IConnection> CreateMockConnection(uint timestamp, byte randomNumber)
