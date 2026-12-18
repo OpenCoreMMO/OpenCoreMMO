@@ -9,6 +9,14 @@ function Player.hasFlag(self, flag)
     return self:getGroup():hasFlag(flag)
 end
 
+-- Id of the "god" group in data/groups.json. The gamemaster and community manager groups also have
+-- access, so Group:getAccess() cannot be used to tell them apart from GOD.
+local GOD_GROUP_ID = 6
+
+function Player.isGod(self)
+    return self:getGroup():getId() == GOD_GROUP_ID
+end
+
 function Player.removeTotalMoney(self, amount)
     local moneyCount = self:getMoney()
     local bankCount = self:getBankBalance()

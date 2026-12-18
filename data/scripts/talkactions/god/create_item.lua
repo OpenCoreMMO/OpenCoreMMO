@@ -9,13 +9,9 @@ local invalidIds = {
 ---@param words string
 ---@param param string
 function talkAction.onSay(player, words, param)
-    if not player:getGroup():getAccess() then
+    if not player:isGod() then
         return true
     end
-
-    -- if player:getAccountType() < ACCOUNT_TYPE_GOD then
-    -- 	return false
-    -- end
 
     local split = param:splitTrimmed(",")
 

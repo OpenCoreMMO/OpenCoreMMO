@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.DependencyInjection;
+using NeoServer.Domain.Common.Contracts.Creatures;
 using NeoServer.Networking.Listeners;
+using NeoServer.Server.Common.Contracts;
 using NeoServer.Server.Configurations;
 using NeoServer.Server.Standalone.Hosting;
 using NeoServer.Server.Standalone.IoC;
@@ -31,6 +33,18 @@ public sealed class E2EServerHost : IAsyncDisposable
     public int LoginPort { get; }
 
     public int GamePort { get; }
+
+    public IPlayer GetOnlinePlayer(string name)
+    {
+        var game = Services.Resolve<IGameServer>();
+
+        if (!game.CreatureManager.TryGetPlayer(name, out var player))
+        {
+            throw new InvalidOperationException($"Player {name} is not online.");
+        }
+
+        return player;
+    }
 
     public static async Task<E2EServerHost> StartAsync()
     {
