@@ -1,5 +1,6 @@
 ﻿using NeoServer.Domain.Common.Contracts.Creatures;
 using NeoServer.Domain.Common.Contracts.World;
+using NeoServer.Domain.Common.Contracts.World.Tiles;
 using NeoServer.Domain.Common.Creatures;
 using NeoServer.Domain.Creatures.Player;
 
@@ -45,14 +46,17 @@ public class SpawnManager(
     }
 
     /// <summary>
-    ///     A spawn is blocked while a player has it on screen, unless that player is ignored by monsters or the monster
-    ///     ignores the spawn block.
+    ///     A spawn is blocked while the monster cannot enter its spawn tile, such as while a creature stands on it. It is
+    ///     also blocked while a player has it on screen, unless that player is ignored by monsters or the monster ignores
+    ///     the spawn block.
     /// </summary>
     private bool IsSpawnBlocked(IMonster monster)
     {
-        if (monster.Metadata.HasFlag(CreatureFlagAttribute.IgnoreSpawnBlock)) return false;
-
         var spawnLocation = monster.Spawn.Location;
+
+        if (map[spawnLocation] is not IDynamicTile spawnTile || !spawnTile.CanEnter(monster)) return true;
+
+        if (monster.Metadata.HasFlag(CreatureFlagAttribute.IgnoreSpawnBlock)) return false;
 
         foreach (var spectator in map.GetPlayersAtPositionZone(spawnLocation))
         {
