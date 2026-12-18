@@ -1,17 +1,20 @@
 using Moq;
 using NeoServer.Domain.Combat.Defenses;
 using NeoServer.Domain.Common;
+using NeoServer.Domain.Common.Combat.Structs;
 using NeoServer.Domain.Common.Contracts.Creatures;
 using NeoServer.Domain.Common.Contracts.Services;
 using NeoServer.Domain.Common.Contracts.World;
 using NeoServer.Domain.Common.Contracts.World.Tiles;
 using NeoServer.Domain.Common.Creatures;
+using NeoServer.Domain.Common.Item;
 using NeoServer.Domain.Common.Location.Structs;
 using NeoServer.Domain.Creatures;
 using NeoServer.Domain.Creatures.Events;
 using NeoServer.Domain.Creatures.Events.Monster;
 using NeoServer.Domain.Creatures.Monster;
 using NeoServer.Domain.Creatures.Monster.Services;
+using NeoServer.Domain.Creatures.Monster.Summon;
 using NeoServer.Domain.Creatures.Services;
 using NeoServer.Domain.Tests.Helpers;
 using NeoServer.Domain.Tests.Helpers.Map;
@@ -27,6 +30,7 @@ using NeoServer.Networking.Packets.Outgoing.Effect;
 using NeoServer.Server.Common.Contracts.Network;
 using NeoServer.Server.Events.Creature;
 using Serilog;
+using Serilog.Core;
 using PathFinder = NeoServer.Domain.World.Map.PathFinder;
 
 namespace NeoServer.Domain.Tests.Creature.Monster;
@@ -459,6 +463,99 @@ public class MonsterDespawnTests
         wasAwake.Should().BeTrue();
         monster.IsSleeping.Should().BeTrue();
         monster.IsDespawned.Should().BeFalse();
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    [ThreadBlocking]
+    public void Dead_monster_does_not_despawn()
+    {
+        // Arrange
+        var location = new Location(251, 200, 7);
+        var map = MapTestDataBuilder.Build(MapTestDataBuilder.CreateTile(location));
+        var monster = BuildMonsterAt(map, location);
+        SetUpDespawnHandler(map, CreateCreatureGameInstance());
+        Kill(monster);
+
+        // Act
+        monster.Despawn();
+
+        // Assert
+        monster.IsDespawned.Should().BeFalse();
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    [ThreadBlocking]
+    public void Dead_monster_outside_its_spawn_area_is_not_despawned_when_its_state_updates()
+    {
+        // Arrange
+        var location = new Location(251, 200, 7);
+        var map = MapTestDataBuilder.Build(MapTestDataBuilder.CreateTile(location));
+        var monster = BuildMonsterAt(map, location);
+        SetUpDespawnHandler(map, CreateCreatureGameInstance());
+        Kill(monster);
+
+        // Act
+        BuildMonsterStateService(map).UpdateState(monster);
+
+        // Assert
+        monster.IsDespawned.Should().BeFalse();
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    [ThreadBlocking]
+    public void Dead_monster_does_not_target_a_player_who_turns_visible()
+    {
+        // Arrange
+        var map = MapTestDataBuilder.Build(195, 210, 195, 205, 7, 7);
+        SetUpDespawnHandler(map, CreateCreatureGameInstance());
+        var monster = BuildMonsterAt(map, new Location(201, 200, 7));
+        var player = PlacePlayer(map, new Location(203, 200, 7));
+        Kill(monster);
+
+        // Act
+        monster.OnSpectatorChangedVisibility(player);
+
+        // Assert
+        monster.Targets.Count.Should().Be(0);
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    [ThreadBlocking]
+    public void Monster_summons_again_after_it_despawns_and_respawns()
+    {
+        // Arrange
+        var map = MapTestDataBuilder.Build(195, 255, 195, 205, 7, 7);
+        var creatureGameInstance = CreateCreatureGameInstance();
+        SetUpDespawnHandler(map, creatureGameInstance);
+        EventAggregatorTestHelper.AddHandler<MonsterWasBornEvent>(
+            new MonsterWasBornEventHandler(map, BuildMonsterStateService(map)).Handle);
+
+        var master = BuildMonsterAt(map, new Location(251, 200, 7));
+        master.Metadata.MaxSummons = 1;
+        master.Metadata.Summons = [new MonsterSummon("Skeleton", 0, 100, 1)];
+
+        var skeleton = MonsterTestDataBuilder.Build(map: map, name: "Skeleton").Metadata;
+        var creatureFactory = CreatureFactoryTestBuilder.Build(map, creatureGameInstance, monsterTypes: [skeleton]);
+        var summonService = new SummonService(creatureFactory, map, Logger.None);
+
+        master.CreateSummon(summonService);
+        BuildMonsterStateService(map).UpdateState(master);
+        master.Reborn();
+
+        // Act
+        master.CreateSummon(summonService);
+
+        // Assert
+        master.Summons.Should().ContainSingle();
+    }
+
+    private static void Kill(IMonster monster)
+    {
+        monster.TakeDamage(PlayerTestDataBuilder.Build(), new CombatDamage(10_000, DamageType.Melee));
     }
 
     private static IMonster BuildMonsterAt(IMap map, Location location, MonsterSpawnArea spawnArea = null)

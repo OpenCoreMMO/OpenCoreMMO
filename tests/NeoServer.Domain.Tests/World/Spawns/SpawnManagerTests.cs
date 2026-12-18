@@ -9,6 +9,7 @@ using NeoServer.Domain.Common.Location.Structs;
 using NeoServer.Domain.Creatures;
 using NeoServer.Domain.Creatures.Events.Monster;
 using NeoServer.Domain.Creatures.Monster.Services;
+using NeoServer.Domain.Creatures.Npcs;
 using NeoServer.Domain.Creatures.Player;
 using NeoServer.Domain.Tests.Helpers;
 using NeoServer.Domain.Tests.Helpers.Map;
@@ -17,6 +18,7 @@ using NeoServer.Domain.World.Models.Spawns;
 using NeoServer.Domain.World.Services;
 using NeoServer.Server.Events.Creature;
 using Serilog;
+using Serilog.Core;
 using PathFinder = NeoServer.Domain.World.Map.PathFinder;
 
 namespace NeoServer.Domain.Tests.World.Spawns;
@@ -206,19 +208,98 @@ public class SpawnManagerTests
         scenario.SpawnTile.HasCreature(scenario.Monster).Should().BeTrue();
     }
 
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    [ThreadBlocking]
+    public void Player_on_the_surface_does_not_block_the_respawn_of_a_cave_spawn_beneath_them()
+    {
+        // Arrange
+        var scenario = DespawnedMonsterScenario.Create(spawnLocation: new Location(200, 200, 8));
+        scenario.PlacePlayer(new Location(200, 200, 7));
+        scenario.Clock.Advance(SpawnTime);
+
+        // Act
+        scenario.SpawnManager.Respawn();
+
+        // Assert
+        scenario.SpawnTile.HasCreature(scenario.Monster).Should().BeTrue();
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    [ThreadBlocking]
+    public void Monster_listed_in_a_spawn_is_born_on_it_when_spawning_starts()
+    {
+        // Arrange
+        var map = MapTestDataBuilder.Build(195, 205, 195, 205, 7, 7);
+        var creatureGameInstance = new CreatureGameInstance(Logger.None);
+        var rat = MonsterTestDataBuilder.Build(map: map, name: "Rat").Metadata;
+        var creatureFactory = CreatureFactoryTestBuilder.Build(map, creatureGameInstance, monsterTypes: [rat]);
+        var world = WorldWithOneSpawn(monsters: [SpawnCreature("Rat")]);
+        var spawnManager = new SpawnManager(world, map, creatureGameInstance, creatureFactory);
+
+        var births = new List<MonsterWasBornEvent>();
+        EventAggregatorTestHelper.SetupEventAggregator<MonsterWasBornEvent>(births.Add);
+
+        // Act
+        spawnManager.StartSpawn();
+
+        // Assert
+        var birth = births.Should().ContainSingle().Subject;
+        birth.Monster.Name.Should().Be("Rat");
+        birth.Location.Should().Be(SpawnLocation);
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    [ThreadBlocking]
+    public void Npc_listed_in_a_spawn_is_placed_on_it_when_spawning_starts()
+    {
+        // Arrange
+        var map = MapTestDataBuilder.Build(195, 205, 195, 205, 7, 7);
+        var creatureGameInstance = new CreatureGameInstance(Logger.None);
+        var eryn = new NpcType { Name = "Eryn", MaxHealth = 100, Speed = 100 };
+        var creatureFactory = CreatureFactoryTestBuilder.Build(map, creatureGameInstance, npcTypes: [eryn]);
+        var world = WorldWithOneSpawn(npcs: [SpawnCreature("Eryn")]);
+        var spawnManager = new SpawnManager(world, map, creatureGameInstance, creatureFactory);
+        EventAggregatorTestHelper.SetupEmptyEventAggregator();
+
+        // Act
+        spawnManager.StartSpawn();
+
+        // Assert
+        var npc = ((IDynamicTile)map[SpawnLocation]).Creatures.Should().ContainSingle().Subject;
+        npc.Name.Should().Be("Eryn");
+        creatureGameInstance.TryGetCreature(npc.CreatureId, out _).Should().BeTrue();
+    }
+
+    private static Domain.World.World WorldWithOneSpawn(ISpawn.ICreature[] monsters = null,
+        ISpawn.ICreature[] npcs = null)
+    {
+        var world = new Domain.World.World();
+        world.LoadSpawns([new Spawn { Location = SpawnLocation, Monsters = monsters, Npcs = npcs }]);
+        return world;
+    }
+
+    private static ISpawn.ICreature SpawnCreature(string name)
+    {
+        return new Spawn.Creature { Name = name, Spawn = new SpawnPoint(SpawnLocation, SpawnTimeInSeconds) };
+    }
+
     private sealed record DespawnedMonsterScenario(
         IMap Map,
         IMonster Monster,
         SpawnManager SpawnManager,
         ManualTimeProvider Clock)
     {
-        public IDynamicTile SpawnTile => (IDynamicTile)Map[SpawnLocation];
+        public IDynamicTile SpawnTile => (IDynamicTile)Map[Monster.Spawn.Location];
 
         public static DespawnedMonsterScenario Create(bool ignoresSpawnBlock = false,
             Direction monsterDirectionBeforeDespawn = Direction.North, Direction spawnDirection = Direction.North,
-            DateTimeOffset? now = null)
+            DateTimeOffset? now = null, Location? spawnLocation = null)
         {
-            var map = MapTestDataBuilder.Build(190, 265, 195, 205, 7, 7);
+            var spawn = new SpawnPoint(spawnLocation ?? SpawnLocation, SpawnTimeInSeconds, spawnDirection);
+            var map = MapTestDataBuilder.Build(190, 265, 195, 205, 7, spawn.Location.Z);
             var clock = now is null ? new ManualTimeProvider() : new ManualTimeProvider(now.Value);
             var creatureGameInstance = new CreatureGameInstance(new Mock<ILogger>().Object, clock);
             var spawnManager = new SpawnManager(new Domain.World.World(), map, creatureGameInstance,
@@ -233,7 +314,6 @@ public class SpawnManagerTests
                 ? new Dictionary<CreatureFlagAttribute, ushort> { [CreatureFlagAttribute.IgnoreSpawnBlock] = 1 }
                 : null;
 
-            var spawn = new SpawnPoint(SpawnLocation, SpawnTimeInSeconds, spawnDirection);
             var monster = MonsterTestDataBuilder.Build(map: map, flags: flags, spawn: spawn);
             monster.SetNewLocation(OutsideSpawnArea);
             map.PlaceCreature(monster);

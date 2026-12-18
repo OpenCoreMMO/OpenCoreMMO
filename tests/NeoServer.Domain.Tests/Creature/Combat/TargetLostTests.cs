@@ -133,6 +133,25 @@ public class TargetLostTests
 
     [Fact]
     [Trait("Category", "HappyPath")]
+    public void Player_keeps_attacking_another_player_who_moves_within_sight()
+    {
+        // Arrange
+        var player = PlayerTestDataBuilder.Build();
+        player.SetNewLocation(new Location(105, 105, 7));
+        var targetPlayer = PlayerTestDataBuilder.Build(2, "TargetPlayer");
+        targetPlayer.SetNewLocation(new Location(105, 106, 7));
+        player.SetAttackTarget(targetPlayer);
+
+        // Act
+        targetPlayer.SetNewLocation(new Location(107, 107, 7));
+        player.OnSpectatorMoved(targetPlayer);
+
+        // Assert
+        player.CurrentTarget.Should().Be(targetPlayer);
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
     [ThreadBlocking]
     public void Player_loses_target_when_target_despawns()
     {
