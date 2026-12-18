@@ -69,6 +69,13 @@ public class PlayerLogInCommand(
             return (false,
                 $"Your IP address {existBan.Ip} has been banished until {existBan.ExpiresAt:MM/dd/yyyy}.\nReason: {existBan.Reason}");
 
+        var playerRecord = await accountRepository.GetPlayer(request.Account, request.Password, request.CharacterName,
+            includeKillsLastMonth: true);
+        if (playerRecord is null)
+            return (false, "Account name or password is not correct.");
+
+        // The loop below disconnects the character's current session and reveals whether the account is already
+        // online, so it must only run once the password has been verified.
         var playersOnline = await accountRepository.GetOnlinePlayers(request.Account);
 
         foreach (var playerOnline in playersOnline)
@@ -85,11 +92,6 @@ public class PlayerLogInCommand(
                 return (false, "You may only login with one character of your account at the same time.");
             }
         }
-
-        var playerRecord = await accountRepository.GetPlayer(request.Account, request.Password, request.CharacterName,
-            includeKillsLastMonth: true);
-        if (playerRecord is null)
-            return (false, "Account name or password is not correct.");
 
         if (playerRecord.Account.BanishedAt is not null)
             return (false, "Your account is banned.");
