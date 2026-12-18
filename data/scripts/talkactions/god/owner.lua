@@ -5,7 +5,7 @@ local talkAction = TalkAction("/owner")
 ---@param words string
 ---@param param string
 function talkAction.onSay(player, words, param)
-    if not player:getGroup():getAccess() then
+    if not player:isGod() then
         return true
     end
 

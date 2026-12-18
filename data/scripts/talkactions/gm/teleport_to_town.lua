@@ -1,6 +1,10 @@
 local teleportToTown = TalkAction("/town")
 
 function teleportToTown.onSay(player, words, param)
+    if not player:isGod() then
+        return true
+    end
+
     if param == "" then
         player:sendCancelMessage("Command param required.")
         return true

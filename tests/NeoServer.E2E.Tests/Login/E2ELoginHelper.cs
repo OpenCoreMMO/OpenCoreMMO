@@ -8,8 +8,16 @@ namespace NeoServer.E2E.Tests.Login;
 
 internal static class E2ELoginHelper
 {
+    public static Task<E2ELoggedInClient> LoginAsync(
+        E2EServerHost host,
+        CancellationToken cancellationToken = default)
+    {
+        return LoginAsync(host, LoginTestCredentials.CharacterName, cancellationToken);
+    }
+
     public static async Task<E2ELoggedInClient> LoginAsync(
         E2EServerHost host,
+        string characterName,
         CancellationToken cancellationToken = default)
     {
         await using var loginClient = new ProtocolTestClient("127.0.0.1", host.LoginPort);
@@ -29,7 +37,7 @@ internal static class E2ELoginHelper
         ProtocolFraming.ReadOpcode(characterListPayload).Should().Be(0x64);
 
         var characterNames = ProtocolFraming.ParseCharacterNames(characterListPayload);
-        characterNames.Should().Contain(LoginTestCredentials.CharacterName);
+        characterNames.Should().Contain(characterName);
 
         var gameClient = new ProtocolTestClient("127.0.0.1", host.GamePort);
         await gameClient.ConnectAsync(cancellationToken);
@@ -40,7 +48,7 @@ internal static class E2ELoginHelper
         var (gameLoginPacket, gameXteaKey) = LoginPacketBuilder.BuildGameLogin(
             LoginTestCredentials.Account,
             LoginTestCredentials.Password,
-            LoginTestCredentials.CharacterName,
+            characterName,
             challengeTimeStamp,
             challengeNumber);
 
