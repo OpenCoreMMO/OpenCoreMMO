@@ -566,6 +566,82 @@ public class PlayerLoginTests
 
     [SkipOnGitHubActionsFact]
     [Trait("Category", "ErrorCondition")]
+    public async Task Player_login_fails_when_account_ban_has_not_ended()
+    {
+        // Arrange
+        _game.Open();
+
+        // Ban the account until tomorrow
+        var playerEntity = await _context.Players.Include(p => p.Account).FirstOrDefaultAsync(p => p.Id == 3);
+        playerEntity.Account.BanishedAt = DateTime.UtcNow.AddDays(-1);
+        playerEntity.Account.BanishedEndAt = DateTime.UtcNow.AddDays(1);
+        await _context.SaveChangesAsync();
+
+        // Create challenge values
+        var timestamp = (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var randomNumber = (byte)123;
+
+        // Create mock connection
+        var connection = CreateMockConnection(timestamp, randomNumber);
+
+        // Create PlayerLogInRequest
+        var request = CreatePlayerLogInRequest(timestamp, randomNumber);
+
+        // Act
+        var (success, message) = await _command.Execute(request, connection.Object);
+
+        // Assert command execution
+        success.Should().BeFalse();
+        message.Should().Be("Your account is banned.");
+
+        // Undo the ban
+        playerEntity.Account.BanishedAt = null;
+        playerEntity.Account.BanishedEndAt = null;
+        await _context.SaveChangesAsync();
+    }
+
+    [SkipOnGitHubActionsFact]
+    [Trait("Category", "HappyPath")]
+    public async Task Player_logs_in_successfully_when_account_ban_has_ended()
+    {
+        // Arrange
+        _game.Open();
+
+        // Ban the account until yesterday
+        var playerEntity = await _context.Players.Include(p => p.Account).FirstOrDefaultAsync(p => p.Id == 3);
+        playerEntity.Account.BanishedAt = DateTime.UtcNow.AddDays(-2);
+        playerEntity.Account.BanishedEndAt = DateTime.UtcNow.AddDays(-1);
+        await _context.SaveChangesAsync();
+
+        // Create challenge values
+        var timestamp = (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var randomNumber = (byte)123;
+
+        // Create mock connection
+        var connection = CreateMockConnection(timestamp, randomNumber);
+
+        // Create PlayerLogInRequest
+        var request = CreatePlayerLogInRequest(timestamp, randomNumber);
+
+        // Act
+        var (success, message) = await _command.Execute(request, connection.Object);
+
+        // Assert command execution
+        success.Should().BeTrue();
+        message.Should().BeNull();
+
+        // Verify player is loaded
+        _game.CreatureManager.TryGetLoggedPlayer(3, out var player).Should().BeTrue();
+        player.Name.Should().Be("Knight Sample");
+
+        // Undo the ban
+        playerEntity.Account.BanishedAt = null;
+        playerEntity.Account.BanishedEndAt = null;
+        await _context.SaveChangesAsync();
+    }
+
+    [SkipOnGitHubActionsFact]
+    [Trait("Category", "ErrorCondition")]
     public async Task Player_login_fails_when_player_already_online_with_single_character_account()
     {
         //arrange
