@@ -11,6 +11,10 @@ namespace NeoServer.E2E.Tests.Harness;
 
 internal static class E2ETestDataSeeder
 {
+    private const byte PlayerGroupId = 1;
+    private const byte GamemasterGroupId = 4;
+    private const byte GodGroupId = 6;
+
     public static async Task SeedAsync(IServiceProvider services, CancellationToken cancellationToken = default)
     {
         var context = services.GetRequiredService<NeoContext>();
@@ -36,20 +40,23 @@ internal static class E2ETestDataSeeder
         context.Accounts.Add(account);
         await context.SaveChangesAsync(cancellationToken);
 
-        var player = CreatePlayer(account.Id);
-        context.Players.Add(player);
+        // Characters stay online between tests, so each one logs in on a tile of its own and keeps clear
+        // of the tiles other tests rely on.
+        context.Players.Add(CreatePlayer(account.Id, LoginTestCredentials.CharacterName, PlayerGroupId, 1003, 1016));
+        context.Players.Add(CreatePlayer(account.Id, LoginTestCredentials.GamemasterCharacterName, GamemasterGroupId, 1006, 1019));
+        context.Players.Add(CreatePlayer(account.Id, LoginTestCredentials.GodCharacterName, GodGroupId, 1006, 1020));
         await context.SaveChangesAsync(cancellationToken);
     }
 
-    private static PlayerEntity CreatePlayer(int accountId)
+    private static PlayerEntity CreatePlayer(int accountId, string name, byte groupId, int positionX, int positionY)
     {
         return new PlayerEntity
         {
             AccountId = accountId,
             TownId = 1,
             WorldId = 1,
-            Name = LoginTestCredentials.CharacterName,
-            Group = 1,
+            Name = name,
+            Group = groupId,
             Capacity = 12770,
             Level = 8,
             Health = 185,
@@ -61,8 +68,8 @@ internal static class E2ETestDataSeeder
             MaxSoul = 100,
             StaminaMinutes = 2520,
             Online = false,
-            PosX = 1003,
-            PosY = 1016,
+            PosX = positionX,
+            PosY = positionY,
             PosZ = 7,
             LookType = 131,
             LookBody = 69,

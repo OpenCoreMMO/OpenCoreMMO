@@ -1,4 +1,7 @@
+using System.Text;
+using NeoServer.Domain.Common.Location.Structs;
 using NeoServer.Networking.Packets.Messages;
+using NeoServer.Networking.Packets.Outgoing;
 using NeoServer.Networking.Packets.Security;
 using NeoServer.Server.Security;
 
@@ -122,6 +125,28 @@ internal static class ProtocolFraming
         }
 
         return false;
+    }
+
+    public static bool ContainsText(byte[] decryptedPayload, string text)
+    {
+        var textBytes = Encoding.Latin1.GetBytes(text);
+
+        return decryptedPayload.AsSpan().IndexOf(textBytes.AsSpan()) >= 0;
+    }
+
+    public static bool ContainsMagicEffectAt(byte[] decryptedPayload, Location location)
+    {
+        var effectStart = new[]
+        {
+            (byte)GameOutgoingPacketType.MagicEffect,
+            (byte)location.X,
+            (byte)(location.X >> 8),
+            (byte)location.Y,
+            (byte)(location.Y >> 8),
+            location.Z
+        };
+
+        return decryptedPayload.AsSpan().IndexOf(effectStart.AsSpan()) >= 0;
     }
 
     public static IReadOnlyList<string> ParseCharacterNames(byte[] decryptedPayload)
