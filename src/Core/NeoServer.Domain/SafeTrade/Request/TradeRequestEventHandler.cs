@@ -10,7 +10,6 @@ namespace NeoServer.Domain.SafeTrade.Request;
 public static class TradeRequestEventHandler
 {
     private const int MaxDistanceToTradedItem = 1;
-    private const int MaxDistanceBetweenPlayers = 2;
 
     private static Action<TradeRequest> CancelTradeAction { get; set; }
     private static HashSet<uint> PlayerEventSubscription { get; } = new();
@@ -142,7 +141,7 @@ public static class TradeRequestEventHandler
         var isFarFromItem = item.Owner is not IPlayer &&
                             player.Location.GetMaxSqmDistance(itemLocation) > MaxDistanceToTradedItem;
 
-        return isFarFromItem || IsFarFromPlayer(player, tradeRequest.PlayerRequested);
+        return isFarFromItem || TradeRange.AreTooFarApart(player, tradeRequest.PlayerRequested);
     }
 
     private static void CancelTradesWithPlayersTooFarAway(IPlayer player)
@@ -153,22 +152,13 @@ public static class TradeRequestEventHandler
         {
             var addressedTradeRequest = addressedTradeRequests[i];
 
-            if (!IsFarFromPlayer(player, addressedTradeRequest.PlayerRequesting))
+            if (!TradeRange.AreTooFarApart(player, addressedTradeRequest.PlayerRequesting))
             {
                 continue;
             }
 
             CancelTradeAction?.Invoke(addressedTradeRequest);
         }
-    }
-
-    private static bool IsFarFromPlayer(IPlayer player, IPlayer otherPlayer)
-    {
-        var otherPlayerLocation = otherPlayer.Location;
-
-        // Another floor is out of trading range, however close the players are on the map.
-        return !player.Location.SameFloorAs(otherPlayerLocation) ||
-               player.Location.GetMaxSqmDistance(otherPlayerLocation) > MaxDistanceBetweenPlayers;
     }
 
     private static void ItemRemoved(IItem item, IThing _)

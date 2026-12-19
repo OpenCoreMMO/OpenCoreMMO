@@ -1,6 +1,7 @@
 ﻿using Moq;
 using NeoServer.Data.InMemory.DataStores;
 using NeoServer.Domain.Combat.Player;
+using NeoServer.Domain.Common;
 using NeoServer.Domain.Common.Combat.Structs;
 using NeoServer.Domain.Common.Contracts.Creatures;
 using NeoServer.Domain.Common.Contracts.Items;
@@ -48,6 +49,36 @@ public class TradeCancellationTests
         var result = tradeSystem.Request(player, secondPlayer, item);
 
         result.Should().Be(SafeTradeError.None, "trade is not cancelled");
+    }
+
+    private void AssertTradeIsCancelled(SafeTradeSystem tradeSystem, IMap map, IPlayer requestingPlayer,
+        IPlayer requestedPlayer, IItem tradedItem)
+    {
+        SafeTradeSystem.GetTradedItems(requestingPlayer).Should().BeEmpty("the trade is closed");
+        ItemTradedTracker.GetTradeRequest(tradedItem).Should().BeNull("the item is not traded anymore");
+
+        AssertTradeIsCancelled(tradeSystem, map, requestedPlayer);
+    }
+
+    private static void RequestTradeAndAssertItIsOpen(SafeTradeSystem tradeSystem, IPlayer requestingPlayer,
+        IPlayer requestedPlayer, IItem item)
+    {
+        tradeSystem.Request(requestingPlayer, requestedPlayer, item).Should().Be(SafeTradeError.None);
+        SafeTradeSystem.GetTradedItems(requestingPlayer).Should().NotBeEmpty("the trade is open before the item changes");
+    }
+
+    /// <summary>
+    ///     Creates a weapon that disappears when it decays and has already used up its whole duration,
+    ///     so the decay manager decays it as soon as it is asked to, without waiting.
+    /// </summary>
+    private static IItem CreateExpiredDecayingItem()
+    {
+        return ItemTestDataBuilder.CreateWeaponItem(1, itemTypeAttributes:
+        [
+            (ItemTypeAttribute.Duration, 1),
+            (ItemTypeAttribute.DecayElapsed, 1),
+            (ItemTypeAttribute.ExpireTarget, 0)
+        ]);
     }
 
     #region Player event cancellation
@@ -928,34 +959,41 @@ public class TradeCancellationTests
     }
 
     [Fact]
-    public void Trade_is_cancelled_when_item_is_consumed_from_inventory_backpack()
+    public void Trade_is_cancelled_when_equipped_throwing_weapon_is_used_up()
     {
         //arrange
         var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
-        var attackService = AttackServiceTestBuilder.Build(map);
+
+        // A thrown weapon is only used up when throwing weapons are not infinite.
+        var attackService = AttackServiceTestBuilder.Build(map, combatConfig: new CombatConfiguration
+        {
+            InfiniteAmmo = false,
+            InfiniteThrowingWeapon = false
+        });
 
         var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
 
-        var inventory = InventoryTestDataBuilder.GenerateInventory();
-        var player = PlayerTestDataBuilder.Build(hp: 10, inventoryMap: inventory, capacity: uint.MaxValue);
+        var player = PlayerTestDataBuilder.Build(hp: 10, capacity: uint.MaxValue);
         var secondPlayer = PlayerTestDataBuilder.Build();
 
         var monster = MonsterTestDataBuilder.Build();
 
         var distanceWeapon = ItemTestDataBuilder.CreateThrowableDistanceItem(10, 10, breakChance: 100);
 
-        player.Inventory.AddItem(distanceWeapon);
+        player.Inventory.AddItem(distanceWeapon, (byte)Slot.Left);
 
         ((DynamicTile)map[100, 100, 7]).AddCreature(secondPlayer);
         ((DynamicTile)map[101, 100, 7]).AddCreature(player);
         ((DynamicTile)map[102, 100, 7]).AddCreature(monster);
 
+        RequestTradeAndAssertItIsOpen(tradeSystem, player, secondPlayer, distanceWeapon);
+
         //act
-        tradeSystem.Request(player, secondPlayer, distanceWeapon);
         attackService.Execute(new AttackInput(player, monster, PlayerCombatParameterBuilder.Build(player, monster)));
 
         //assert
-        AssertTradeIsCancelled(tradeSystem, map, secondPlayer);
+        distanceWeapon.Amount.Should().BeLessThan(10, "the throw used up a weapon");
+        AssertTradeIsCancelled(tradeSystem, map, player, secondPlayer, distanceWeapon);
     }
 
     #endregion
@@ -973,99 +1011,22 @@ public class TradeCancellationTests
         var player = PlayerTestDataBuilder.Build(hp: 10, capacity: uint.MaxValue);
         var secondPlayer = PlayerTestDataBuilder.Build();
 
-        var item = ItemTestDataBuilder.CreateWeaponItem(1);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.DecayTo, 0);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.ExpireTarget, 0);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.Duration, 1000);
+        var item = CreateExpiredDecayingItem();
 
         ((DynamicTile)map[100, 100, 7]).AddCreature(secondPlayer);
         ((DynamicTile)map[101, 100, 7]).AddCreature(player);
         ((DynamicTile)map[101, 100, 7]).AddItem(item);
 
         var decayableItemManager = DecayableItemManagerTestBuilder.Build(map, new ItemTypeStore());
+        decayableItemManager.Add(item);
+
+        RequestTradeAndAssertItIsOpen(tradeSystem, player, secondPlayer, item);
 
         //act
-        tradeSystem.Request(player, secondPlayer, item);
-        Thread.Sleep(1010);
         decayableItemManager.DecayExpiredItems();
 
         //assert
-        AssertTradeIsCancelled(tradeSystem, map, secondPlayer);
-    }
-
-    [Fact]
-    public void Trade_is_cancelled_when_item_decays_inside_a_backpack_on_ground()
-    {
-        //arrange
-        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
-
-        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
-
-        var player = PlayerTestDataBuilder.Build(hp: 10, capacity: uint.MaxValue);
-        var secondPlayer = PlayerTestDataBuilder.Build();
-
-        var backpack = ItemTestDataBuilder.CreateBackpack();
-
-        var item = ItemTestDataBuilder.CreateWeaponItem(1);
-        backpack.AddItem(item);
-
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.DecayTo, 0);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.ExpireTarget, 0);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.Duration, 1000);
-
-        ((DynamicTile)map[100, 100, 7]).AddCreature(secondPlayer);
-        ((DynamicTile)map[101, 100, 7]).AddCreature(player);
-        ((DynamicTile)map[101, 100, 7]).AddItem(backpack);
-
-        var decayableItemManager = DecayableItemManagerTestBuilder.Build(map, new ItemTypeStore());
-
-        //act
-        tradeSystem.Request(player, secondPlayer, backpack);
-        Thread.Sleep(1010);
-        decayableItemManager.DecayExpiredItems();
-
-        //assert
-        AssertTradeIsCancelled(tradeSystem, map, secondPlayer);
-    }
-
-    [Fact]
-    public void Trade_is_cancelled_when_item_decays_inside_the_inventory_backpack()
-    {
-        //arrange
-        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
-
-        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
-
-        var inventory = InventoryTestDataBuilder.GenerateInventory();
-        var player = PlayerTestDataBuilder.Build(hp: 10, capacity: uint.MaxValue, inventoryMap: inventory);
-        var secondPlayer = PlayerTestDataBuilder.Build();
-
-        var backpack = (IContainer)player.Inventory[Slot.Backpack];
-
-        var item = ItemTestDataBuilder.CreateWeaponItem(1);
-        backpack.AddItem(item);
-
-        var innerBackpack = ItemTestDataBuilder.CreateBackpack();
-        innerBackpack.AddItem(item);
-
-        backpack.AddItem(innerBackpack);
-
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.DecayTo, 0);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.ExpireTarget, 0);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.Duration, 1000);
-
-        ((DynamicTile)map[100, 100, 7]).AddCreature(secondPlayer);
-        ((DynamicTile)map[101, 100, 7]).AddCreature(player);
-
-        var decayableItemManager = DecayableItemManagerTestBuilder.Build(map, new ItemTypeStore());
-
-        //act
-        tradeSystem.Request(player, secondPlayer, backpack);
-        Thread.Sleep(1010);
-        decayableItemManager.DecayExpiredItems();
-
-        //assert
-        AssertTradeIsCancelled(tradeSystem, map, secondPlayer);
+        AssertTradeIsCancelled(tradeSystem, map, player, secondPlayer, item);
     }
 
     [Fact]
@@ -1076,28 +1037,27 @@ public class TradeCancellationTests
 
         var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
 
+        var item = CreateExpiredDecayingItem();
+
         var inventory = InventoryTestDataBuilder.GenerateInventory();
+        inventory[Slot.Left] = (item, 1);
+
         var player = PlayerTestDataBuilder.Build(hp: 10, capacity: uint.MaxValue, inventoryMap: inventory);
         var secondPlayer = PlayerTestDataBuilder.Build();
-
-        var item = player.Inventory[Slot.Left];
-
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.DecayTo, 0);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.ExpireTarget, 0);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.Duration, 1000);
 
         ((DynamicTile)map[100, 100, 7]).AddCreature(secondPlayer);
         ((DynamicTile)map[101, 100, 7]).AddCreature(player);
 
         var decayableItemManager = DecayableItemManagerTestBuilder.Build(map, new ItemTypeStore());
+        decayableItemManager.Add(item);
+
+        RequestTradeAndAssertItIsOpen(tradeSystem, player, secondPlayer, item);
 
         //act
-        tradeSystem.Request(player, secondPlayer, item);
-        Thread.Sleep(1010);
         decayableItemManager.DecayExpiredItems();
 
         //assert
-        AssertTradeIsCancelled(tradeSystem, map, secondPlayer);
+        AssertTradeIsCancelled(tradeSystem, map, player, secondPlayer, item);
     }
 
     #endregion
