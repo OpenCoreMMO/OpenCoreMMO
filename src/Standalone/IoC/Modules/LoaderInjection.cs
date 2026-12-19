@@ -21,6 +21,7 @@ public static class LoaderInjection
         builder.AddSingleton<ItemTypeLoader>();
         builder.AddSingleton<WorldLoader>();
         builder.AddSingleton<SpawnLoader>();
+        builder.AddSingleton<SpawnXmlParser>();
 
         builder
             .AddSingleton<MonsterLoader>()
