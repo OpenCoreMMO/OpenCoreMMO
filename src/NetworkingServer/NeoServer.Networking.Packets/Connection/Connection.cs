@@ -18,8 +18,12 @@ namespace NeoServer.Networking.Packets.Connection;
 
 public class Connection : IConnection
 {
-    private const uint NETWORK_MESSAGE_MAXSIZE = 24590u - 16u;
-    private const int BUFFER_SIZE = 1024;
+    /// <summary>
+    ///     Exclusive upper bound for the size of an incoming message, header included. The receive
+    ///     buffer is allocated at this size, so every message that passes the size check fits in it.
+    /// </summary>
+    internal const uint NETWORK_MESSAGE_MAXSIZE = 24590u - 16u;
+
     private const byte HEADER_LENGTH = 2;
 
     private readonly ILogger _logger;
@@ -38,7 +42,7 @@ public class Connection : IConnection
         _stream = new NetworkStream(_socket);
         XteaKey = new uint[4];
         IsAuthenticated = false;
-        InMessage = new ReadOnlyNetworkMessage(new byte[16394], 0);
+        InMessage = new ReadOnlyNetworkMessage(new byte[NETWORK_MESSAGE_MAXSIZE], 0);
         _logger = logger;
         LastPingResponse = DateTime.UtcNow.Ticks;
         RandomNumber = (byte)new Random().Next(byte.MinValue, byte.MaxValue);
@@ -233,11 +237,10 @@ public class Connection : IConnection
         // Copy header to main buffer
         Array.Copy(headerBuffer, InMessage.Buffer, HEADER_LENGTH);
 
-        // Read remaining message if necessary
+        // Read the whole body: any byte left in the stream would be parsed as the next message header.
         if (messageSize > HEADER_LENGTH)
         {
-            var remainingSize = Math.Min(messageSize - HEADER_LENGTH, BUFFER_SIZE - HEADER_LENGTH);
-            await ReadExactAsync(InMessage.Buffer, HEADER_LENGTH, remainingSize);
+            await ReadExactAsync(InMessage.Buffer, HEADER_LENGTH, messageSize - HEADER_LENGTH);
         }
 
         InMessage.Resize(messageSize);
