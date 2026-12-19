@@ -106,8 +106,9 @@ public class SafeTradeSystem : ITradeService
 
         tradeRequest.Accept();
 
-        var playerRequested = tradeRequest.PlayerRequested;
-        var lastTradeRequest = TradeRequestTracker.GetTradeRequest(playerRequested);
+        // The requested player only answered when they offered something back to this player.
+        // A trade they started with someone else says nothing about this one.
+        var lastTradeRequest = TradeRequestTracker.GetTradeRequestOfferedBack(tradeRequest);
 
         if (lastTradeRequest is null || !lastTradeRequest.Accepted) return SafeTradeError.None;
 
@@ -129,7 +130,9 @@ public class SafeTradeSystem : ITradeService
     {
         if (Guard.IsNull(tradeRequest)) return;
 
-        var tradeFromPlayerRequested = TradeRequestTracker.GetTradeRequest(tradeRequest.PlayerRequested);
+        // Only what the requested player offered back to the requesting player belongs to this trade.
+        // A trade the requested player started with someone else is left open.
+        var tradeFromPlayerRequested = TradeRequestTracker.GetTradeRequestOfferedBack(tradeRequest);
 
         var itemFromPlayerRequesting = tradeRequest.Items;
         var itemFromPlayerRequested = tradeFromPlayerRequested?.Items ?? [];
@@ -137,16 +140,20 @@ public class SafeTradeSystem : ITradeService
         CancelHouseTransfers(itemFromPlayerRequesting);
         CancelHouseTransfers(itemFromPlayerRequested);
 
-        // Unsubscribe both players from the trade request event.
+        // Unsubscribe the players of this trade from the trade request event.
 
         TradeRequestEventHandler.Unsubscribe(tradeRequest.PlayerRequesting, itemFromPlayerRequesting);
-        TradeRequestEventHandler.Unsubscribe(tradeRequest.PlayerRequested, itemFromPlayerRequested);
 
         ItemTradedTracker.UntrackItems(itemFromPlayerRequesting.Concat(itemFromPlayerRequested));
 
-        // Reset the LastTradeRequest property for both players.
+        // Reset the LastTradeRequest property for the players of this trade.
         TradeRequestTracker.Untrack(tradeRequest.PlayerRequesting);
-        TradeRequestTracker.Untrack(tradeRequest.PlayerRequested);
+
+        if (tradeFromPlayerRequested is not null)
+        {
+            TradeRequestEventHandler.Unsubscribe(tradeRequest.PlayerRequested, itemFromPlayerRequested);
+            TradeRequestTracker.Untrack(tradeRequest.PlayerRequested);
+        }
 
         OnClosed?.Invoke(tradeRequest);
     }

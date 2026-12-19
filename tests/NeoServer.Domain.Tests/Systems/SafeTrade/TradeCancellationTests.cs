@@ -475,6 +475,94 @@ public class TradeCancellationTests
 
     #endregion
 
+    #region Other trades of the same player
+
+    // The tests below track the trades directly, so a player holds an invitation and a trade of their own at once.
+    // Closing one trade must not touch the other one, whatever way the player got there.
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Other_trade_of_the_requested_player_stays_open_when_a_trade_is_cancelled()
+    {
+        //arrange
+        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
+        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
+
+        var closedTrades = new List<TradeRequest>();
+        tradeSystem.OnClosed += closedTrades.Add;
+
+        var requestingPlayer = PlayerTestDataBuilder.Build(map: map);
+        var requestedPlayer = PlayerTestDataBuilder.Build(map: map);
+        var otherPartner = PlayerTestDataBuilder.Build(map: map);
+
+        var cancelledTrade = TrackTrade(requestingPlayer, requestedPlayer, ItemTestDataBuilder.CreateWeaponItem(1));
+        var otherTrade = TrackTrade(requestedPlayer, otherPartner, ItemTestDataBuilder.CreateWeaponItem(1));
+
+        //act
+        tradeSystem.Cancel(cancelledTrade);
+
+        //assert
+        closedTrades.Should().ContainSingle().Which.Should().BeSameAs(cancelledTrade);
+        SafeTradeSystem.GetTradedItems(requestingPlayer).Should().BeEmpty();
+        SafeTradeSystem.GetTradedItems(requestedPlayer).Should().Equal(otherTrade.Items);
+        ItemTradedTracker.GetTradeRequest(otherTrade.Items[0]).Should().BeSameAs(otherTrade);
+
+        tradeSystem.Cancel(otherTrade);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Other_trade_stays_open_when_invited_player_moves_away_from_the_inviter_but_not_from_the_other_partner()
+    {
+        //arrange
+        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
+        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
+
+        var inviter = PlayerTestDataBuilder.Build(map: map);
+        var invitedPlayer = PlayerTestDataBuilder.Build(map: map);
+        var otherPartner = PlayerTestDataBuilder.Build(map: map);
+
+        ((DynamicTile)map[100, 100, 7]).AddCreature(inviter);
+        ((DynamicTile)map[102, 100, 7]).AddCreature(invitedPlayer);
+        ((DynamicTile)map[105, 100, 7]).AddCreature(otherPartner);
+
+        var inviterItem = ItemTestDataBuilder.CreateWeaponItem(1);
+        ((DynamicTile)map[100, 100, 7]).AddItem(inviterItem);
+
+        var invitedPlayerItem = ItemTestDataBuilder.CreateWeaponItem(1);
+        ((DynamicTile)map[102, 100, 7]).AddItem(invitedPlayerItem);
+
+        TrackTrade(inviter, invitedPlayer, inviterItem);
+        var otherTrade = TrackTrade(invitedPlayer, otherPartner, invitedPlayerItem);
+
+        //act
+        WalkAndNotifyTrade(map, invitedPlayer, Direction.East);
+
+        //assert
+        invitedPlayer.Location.X.Should().Be(103, "that is 3 tiles from the inviter and 2 from the other partner");
+        SafeTradeSystem.GetTradedItems(inviter).Should().BeEmpty("the invitation is out of range");
+        SafeTradeSystem.GetTradedItems(invitedPlayer).Should().Equal(otherTrade.Items);
+        ItemTradedTracker.GetTradeRequest(invitedPlayerItem).Should().BeSameAs(otherTrade);
+
+        tradeSystem.Cancel(otherTrade);
+    }
+
+    /// <summary>
+    ///     Tracks a trade without going through the request validation, so a player can hold an invitation
+    ///     and a trade of their own at the same time.
+    /// </summary>
+    private static TradeRequest TrackTrade(IPlayer requestingPlayer, IPlayer requestedPlayer, IItem item)
+    {
+        var tradeRequest = new TradeRequest(requestingPlayer, requestedPlayer, [item]);
+
+        TradeRequestTracker.Track(tradeRequest);
+        ItemTradedTracker.TrackItems(tradeRequest.Items, tradeRequest);
+
+        return tradeRequest;
+    }
+
+    #endregion
+
     #region Item movement cancellation
 
     [Fact]

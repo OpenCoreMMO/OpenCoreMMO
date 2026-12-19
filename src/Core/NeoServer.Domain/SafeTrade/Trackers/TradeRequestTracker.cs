@@ -30,6 +30,26 @@ internal static class TradeRequestTracker
     }
 
     /// <summary>
+    ///     Gets the trade request that the requested player made back to the requesting player of the given trade request.
+    /// </summary>
+    /// <remarks>
+    ///     The requested player can also hold a trade request they started with someone else. That one belongs to
+    ///     another trade, so it is not returned. The result is null when nothing was offered back.
+    /// </remarks>
+    public static TradeRequest GetTradeRequestOfferedBack(TradeRequest tradeRequest)
+    {
+        var tradeRequestOfferedBack = GetTradeRequest(tradeRequest.PlayerRequested);
+
+        if (tradeRequestOfferedBack is null ||
+            tradeRequestOfferedBack.PlayerRequested.CreatureId != tradeRequest.PlayerRequesting.CreatureId)
+        {
+            return null;
+        }
+
+        return tradeRequestOfferedBack;
+    }
+
+    /// <summary>
     ///     Gets the trade requests that other players started with the given player.
     /// </summary>
     /// <remarks>
