@@ -58,6 +58,7 @@ public static class ServiceInjection
         builder.AddSingleton<IStaticToDynamicTileService, StaticToDynamicTileService>();
         builder.AddSingleton<SafeTradeSystem>();
         builder.AddSingleton<IItemRequirementService, ItemRequirementService>();
+        builder.AddSingleton<IExperienceStageService, ExperienceStageService>();
         builder.AddSingleton<IExperienceSharingService, ExperienceSharingService>();
         builder.AddSingleton<ICreatureDeathService, CreatureDeathService>();
         builder.AddSingleton<IPlayerSkullService, PlayerSkullService>();

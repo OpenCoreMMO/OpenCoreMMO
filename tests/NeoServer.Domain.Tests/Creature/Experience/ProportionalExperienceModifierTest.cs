@@ -1,7 +1,9 @@
-﻿using Moq;
+﻿using FluentAssertions;
+using Moq;
 using NeoServer.Domain.Common.Combat;
 using NeoServer.Domain.Common.Contracts.Creatures;
 using NeoServer.Domain.Creatures.Experience;
+using NeoServer.Domain.Tests.Helpers;
 using NeoServer.Domain.Tests.Helpers.Player;
 
 namespace NeoServer.Domain.Tests.Creature.Experience;
@@ -36,5 +38,24 @@ public class ProportionalExperienceModifierTest
         var modifier = new ProportionalExperienceModifier();
 
         Assert.Equal(expectedResult, modifier.GetModifiedBaseExperience(player, monsterMock.Object, monsterExperience));
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Modifier_takes_the_damage_share_of_experience_beyond_what_fits_in_a_uint()
+    {
+        // Arrange
+        var player = PlayerTestDataBuilder.Build();
+        var otherPlayer = PlayerTestDataBuilder.Build(2);
+        var monster = MonsterTestDataBuilder.Build();
+        monster.ReceivedDamages.AddOrUpdateDamage(player, 100, false);
+        monster.ReceivedDamages.AddOrUpdateDamage(otherPlayer, 900, false);
+        var modifier = new ProportionalExperienceModifier();
+
+        // Act
+        var experience = modifier.GetModifiedBaseExperience(player, monster, 20_000_000_000);
+
+        // Assert
+        experience.Should().Be(2_000_000_000);
     }
 }

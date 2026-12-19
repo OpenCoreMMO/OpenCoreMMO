@@ -36,7 +36,7 @@ public interface IMonster : IWalkableMonster, ICombatActor
     MonsterState State { get; }
 
     /// <summary>
-    ///     Experience that monster can give
+    ///     Base experience that monster can give, before the experience rate or stage of the player is applied
     /// </summary>
     uint Experience { get; }
 
