@@ -2,7 +2,6 @@
 using System.Collections.Immutable;
 using System.Linq;
 using NeoServer.Domain.Chat;
-using NeoServer.Domain.Common;
 using NeoServer.Domain.Common.Contracts.Creatures;
 using NeoServer.Domain.Common.Contracts.DataStores;
 using NeoServer.Domain.Common.Creatures;
@@ -17,8 +16,7 @@ public class MonsterConverter(
     MonsterAttackConverter monsterAttackConverter,
     IItemTypeStore itemTypeStore,
     IMonsterTypeStore monsterTypeStore,
-    MonsterDefenseConverter monsterDefenseConverter,
-    GameConfiguration configuration)
+    MonsterDefenseConverter monsterDefenseConverter)
 {
     public IMonsterType Convert(MonsterData monsterData)
     {
@@ -36,7 +34,7 @@ public class MonsterConverter(
             Speed = monsterData.Speed,
             Armor = ushort.Parse(monsterData.Defense.Armor),
             Defense = ushort.Parse(monsterData.Defense.Defense),
-            Experience = (uint)(monsterData.Experience * configuration.ExperienceRate),
+            Experience = monsterData.Experience,
             Race = ParseRace(monsterData.Race),
             TargetChance = new IntervalChance(System.Convert.ToUInt16(monsterData.TargetChange.Interval),
                 System.Convert.ToByte(monsterData.TargetChange.Chance)),

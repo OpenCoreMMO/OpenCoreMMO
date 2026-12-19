@@ -13,7 +13,11 @@ public interface IMonsterType : ICreatureType
     ushort Armor { get; set; }
     ushort Defense { get; set; }
 
+    /// <summary>
+    ///     Base experience from the monster file. Experience rates and stages are applied when a player earns it.
+    /// </summary>
     public uint Experience { get; set; }
+
     public MonsterCombatType[] Attacks { get; set; }
     public Dictionary<string, MonsterCombatType> Spells { get; set; }
     public ICombatDefense[] Defenses { get; set; }

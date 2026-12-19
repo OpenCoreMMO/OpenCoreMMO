@@ -1,5 +1,6 @@
 ﻿using Moq;
 using NeoServer.Data.InMemory.DataStores;
+using NeoServer.Domain.Common;
 using NeoServer.Domain.Common.Combat;
 using NeoServer.Domain.Common.Contracts.Creatures;
 using NeoServer.Domain.Common.Contracts.DataStores;
@@ -26,7 +27,7 @@ public class MonsterKilledEventHandlerTest
         monsterMock.Setup(x => x.Experience).Returns(100);
         monsterMock.Setup(x => x.ReceivedDamages).Returns(damages);
 
-        var experienceSharingService = new ExperienceSharingService();
+        var experienceSharingService = CreateExperienceSharingService();
 
         var before = player.Experience;
         experienceSharingService.Share(monsterMock.Object);
@@ -49,7 +50,7 @@ public class MonsterKilledEventHandlerTest
         monsterMock.Setup(x => x.Experience).Returns(100);
         monsterMock.Setup(x => x.ReceivedDamages).Returns(damages);
 
-        var experienceSharingService = new ExperienceSharingService();
+        var experienceSharingService = CreateExperienceSharingService();
 
         var playerOneBefore = playerOne.Experience;
         var playerTwoBefore = playerTwo.Experience;
@@ -77,7 +78,7 @@ public class MonsterKilledEventHandlerTest
         monsterMock.Setup(x => x.Experience).Returns(300);
         monsterMock.Setup(x => x.ReceivedDamages).Returns(damages);
 
-        var experienceSharingService = new ExperienceSharingService();
+        var experienceSharingService = CreateExperienceSharingService();
 
         var playerOneBefore = playerOne.Experience;
         var playerTwoBefore = playerTwo.Experience;
@@ -105,7 +106,7 @@ public class MonsterKilledEventHandlerTest
         monsterMock.Setup(x => x.Experience).Returns(100);
         monsterMock.Setup(x => x.ReceivedDamages).Returns(damages);
 
-        var experienceSharingService = new ExperienceSharingService();
+        var experienceSharingService = CreateExperienceSharingService();
 
         var playerOneBefore = playerOne.Experience;
         var playerTwoBefore = playerTwo.Experience;
@@ -141,7 +142,7 @@ public class MonsterKilledEventHandlerTest
         monsterMock.Setup(x => x.Experience).Returns(100);
         monsterMock.Setup(x => x.ReceivedDamages).Returns(damages);
 
-        var experienceSharingService = new ExperienceSharingService();
+        var experienceSharingService = CreateExperienceSharingService();
 
         var playerOneBefore = playerOne.Experience;
         var playerTwoBefore = playerTwo.Experience;
@@ -154,6 +155,14 @@ public class MonsterKilledEventHandlerTest
         Assert.Equal(playerOneBefore + 60, playerOneAfter);
         Assert.Equal(playerTwoBefore + 30, playerTwoAfter);
         Assert.Equal(playerThreeBefore + 25, playerThreeAfter);
+    }
+
+    /// <summary>
+    ///     Creates the service with the default game configuration, which has a flat experience rate of 1 and no stages.
+    /// </summary>
+    private static ExperienceSharingService CreateExperienceSharingService()
+    {
+        return new ExperienceSharingService(new ExperienceStageService(new GameConfiguration()));
     }
 
     /// <summary>

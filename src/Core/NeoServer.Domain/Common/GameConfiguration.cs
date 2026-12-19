@@ -5,6 +5,7 @@ namespace NeoServer.Domain.Common;
 
 public record GameConfiguration(
     decimal ExperienceRate = 1,
+    ExperienceStagesConfiguration ExperienceStages = null,
     decimal LootRate = 1,
     int LogoutBlockDuration = 60 * 1000,
     int ProtectionZoneBlockDuration = 60 * 1000,
@@ -21,6 +22,19 @@ public record GameConfiguration(
     HouseConfiguration House = null,
     MonsterSpawnArea MonsterSpawnArea = null
 );
+
+/// <summary>
+///     Level-based experience multipliers for the experience players earn from killing monsters.
+///     While enabled, the stage that contains a player's level replaces the flat
+///     <see cref="GameConfiguration.ExperienceRate" />; levels that no stage covers keep using the flat rate.
+/// </summary>
+public record ExperienceStagesConfiguration(bool Enabled = false, List<ExperienceStageConfiguration> Stages = null);
+
+/// <summary>
+///     Players from MinLevel up to MaxLevel (no upper limit when MaxLevel is omitted) earn the experience of a
+///     monster multiplied by Multiplier. A multiplier of 0 stops experience gain from monsters for those levels.
+/// </summary>
+public record ExperienceStageConfiguration(int MinLevel = 1, int? MaxLevel = null, decimal Multiplier = 1);
 
 public record CombatConfiguration(
     bool InfiniteAmmo = false,
