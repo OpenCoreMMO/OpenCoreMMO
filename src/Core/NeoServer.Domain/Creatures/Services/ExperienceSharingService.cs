@@ -38,7 +38,9 @@ public class ExperienceSharingService(IExperienceStageService experienceStageSer
             if (damageRecord.Aggressor is not IPlayer player) continue;
 
             // Apply all base experience modifiers (e.g. monster experience based on portion of damage dealt).
-            var baseExperience = monster.Experience;
+            // The amount is a double so that a reward beyond what fits in a uint can still be split by damage;
+            // it is only limited when it is granted.
+            double baseExperience = monster.Experience;
             foreach (var modifier in _baseExperienceModifiers)
                 baseExperience = modifier.GetModifiedBaseExperience(player, monster, baseExperience);
 
@@ -56,23 +58,26 @@ public class ExperienceSharingService(IExperienceStageService experienceStageSer
             var experience = baseExperience;
             foreach (var bonus in bonusesByGroup)
             {
-                experience = ApplyBonus(experience, bonus.Value);
+                experience = Math.Truncate(experience * (1 + bonus.Value));
             }
 
             // Now that it's been calculated. Grant the player experience.
-            player?.GainExperience(experience);
+            player?.GainExperience(ToGrantedExperience(experience));
         }
     }
 
     /// <summary>
-    ///     Multiplies the experience by the bonus. A single kill cannot grant more than <see cref="uint.MaxValue" />,
-    ///     so a bonus on top of experience that is already close to it stays at that cap. The result is clamped before
-    ///     it is narrowed because the language does not define out-of-range double to uint conversions, and they throw
-    ///     when overflow checking is on.
+    ///     A single reward cannot hold more than <see cref="uint.MaxValue" />, so a larger amount is granted as that
+    ///     cap. The limit is applied here, after the damage share and the bonuses, so that it caps what the player
+    ///     actually earned instead of the full reward of the monster. It is applied before narrowing because the
+    ///     language does not define out-of-range double to uint conversions, and they throw when overflow checking
+    ///     is on. A share of no damage at all is not a number and earns nothing.
     /// </summary>
-    private static uint ApplyBonus(uint experience, double bonus)
+    private static uint ToGrantedExperience(double experience)
     {
-        return (uint)Math.Clamp(experience * (1 + bonus), 0.0, uint.MaxValue);
+        if (double.IsNaN(experience) || experience <= 0) return 0;
+        if (experience >= uint.MaxValue) return uint.MaxValue;
+        return (uint)experience;
     }
 
     private static double CalculateTotalExperienceBonus(IEnumerable<IExperienceBonus> bonuses, IPlayer player,

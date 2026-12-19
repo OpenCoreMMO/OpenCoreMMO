@@ -75,7 +75,7 @@ public class StageExperienceModifierTest
 
     [Fact]
     [Trait("Category", "EdgeCase")]
-    public void Modifier_caps_the_experience_at_the_largest_amount_a_player_can_earn_at_once()
+    public void Modifier_keeps_experience_beyond_what_a_single_reward_can_hold_so_the_damage_share_is_taken_from_it()
     {
         // Arrange
         var player = PlayerTestDataBuilder.Build();
@@ -86,7 +86,7 @@ public class StageExperienceModifierTest
         var experience = modifier.GetModifiedBaseExperience(player, monster, monster.Experience);
 
         // Assert
-        experience.Should().Be(uint.MaxValue);
+        experience.Should().Be(85_899_345_900_000);
     }
 
     private static StageExperienceModifier CreateModifier(GameConfiguration configuration)

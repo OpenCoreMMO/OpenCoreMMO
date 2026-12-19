@@ -10,13 +10,12 @@ public class ProportionalExperienceModifier : IBaseExperienceModifier
 {
     public string Name => "Proportional Damage";
 
-    public uint GetModifiedBaseExperience(IPlayer player, IMonster monster, uint baseExperience)
+    public double GetModifiedBaseExperience(IPlayer player, IMonster monster, double baseExperience)
     {
         var totalDamage = GetTotalMonsterDamage(monster);
         var playerDamage = GetTotalPlayerDamage(monster, player);
         var percentDamageFactor = playerDamage / (double)totalDamage;
-        var experience = (uint)(baseExperience * percentDamageFactor);
-        return experience;
+        return Math.Truncate(baseExperience * percentDamageFactor);
     }
 
     public bool IsEnabled(IPlayer player, IMonster monster)

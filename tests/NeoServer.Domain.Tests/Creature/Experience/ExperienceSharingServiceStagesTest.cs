@@ -137,6 +137,29 @@ public class ExperienceSharingServiceStagesTest
         (killer.Skills[SkillType.Level].Count - experienceBefore).Should().Be(uint.MaxValue);
     }
 
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Player_earns_their_share_of_the_full_experience_when_the_monster_is_worth_more_than_the_cap()
+    {
+        // Arrange
+        var contributor = PlayerTestDataBuilder.Build(level: 10);
+        var mainDamageDealer = PlayerTestDataBuilder.Build(2, level: 10);
+
+        // At the shipped flat rate this monster is worth 20,000,000,000, far more than a single reward can hold.
+        var monster = MonsterTestDataBuilder.Build(experience: 1_000_000);
+        monster.ReceivedDamages.AddOrUpdateDamage(contributor, 100, false);
+        monster.ReceivedDamages.AddOrUpdateDamage(mainDamageDealer, 900, false);
+
+        var service = CreateService(new GameConfiguration(ExperienceRate: 20000));
+        var experienceBefore = contributor.Experience;
+
+        // Act
+        service.Share(monster);
+
+        // Assert: 10% of the full amount fits in a reward, so the cap must not shrink it to 10% of the cap.
+        (contributor.Experience - experienceBefore).Should().Be(2_000_000_000);
+    }
+
     private static ExperienceSharingService CreateService(GameConfiguration configuration)
     {
         return new ExperienceSharingService(new ExperienceStageService(configuration));
