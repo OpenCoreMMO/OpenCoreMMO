@@ -17,8 +17,45 @@ internal static class TradeRequestTracker
         return player is not null && TradeRequests.Remove(player);
     }
 
+    /// <summary>
+    ///     Gets the trade request that the given player started.
+    /// </summary>
+    /// <remarks>
+    ///     A player that was only invited to trade has not started a request yet, so this returns null for them.
+    ///     Use <see cref="GetTradeRequestsAddressedTo" /> to find the requests that were started with that player.
+    /// </remarks>
     public static TradeRequest GetTradeRequest(IPlayer player)
     {
         return TradeRequests.TryGetValue(player, out var tradeRequest) ? tradeRequest : null;
+    }
+
+    /// <summary>
+    ///     Gets the trade requests that other players started with the given player.
+    /// </summary>
+    /// <remarks>
+    ///     The result is a snapshot, so the requests can be cancelled while iterating over it.
+    ///     It is empty when nobody started a trade with the player.
+    /// </remarks>
+    public static IReadOnlyList<TradeRequest> GetTradeRequestsAddressedTo(IPlayer player)
+    {
+        List<TradeRequest> tradeRequests = null;
+
+        foreach (var tradeRequest in TradeRequests.Values)
+        {
+            if (tradeRequest.PlayerRequested.CreatureId != player.CreatureId)
+            {
+                continue;
+            }
+
+            tradeRequests ??= [];
+            tradeRequests.Add(tradeRequest);
+        }
+
+        if (tradeRequests is null)
+        {
+            return Array.Empty<TradeRequest>();
+        }
+
+        return tradeRequests;
     }
 }

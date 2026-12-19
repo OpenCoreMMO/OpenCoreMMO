@@ -29,14 +29,22 @@ public class SafeTradeSystem : ITradeService
     }
 
     /// <summary>
-    ///     Cancels and closes a trade request
+    ///     Cancels and closes the trades of a player, whether the player started them or was only invited to them.
     /// </summary>
-    /// <param name="playerCanceling">The trade request to cancel.</param>
+    /// <param name="playerCanceling">The player that cancelled the trade or left the game.</param>
     public void Cancel(IPlayer playerCanceling)
     {
-        var tradeRequest = TradeRequestTracker.GetTradeRequest(playerCanceling);
+        // Cancelling the trade the player started also closes the one the partner offered back.
+        Cancel(TradeRequestTracker.GetTradeRequest(playerCanceling));
 
-        Cancel(tradeRequest);
+        // A player that was only invited to trade owns no request until they offer something back,
+        // so the trades waiting for them are found through the player they were started with.
+        var addressedTradeRequests = TradeRequestTracker.GetTradeRequestsAddressedTo(playerCanceling);
+
+        for (var i = 0; i < addressedTradeRequests.Count; i++)
+        {
+            Cancel(addressedTradeRequests[i]);
+        }
     }
 
     /// <summary>
