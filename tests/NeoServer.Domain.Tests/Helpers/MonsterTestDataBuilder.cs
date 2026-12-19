@@ -20,7 +20,7 @@ public static class MonsterTestDataBuilder
 {
     public static IMonster Build(uint maxHealth = 100, ushort speed = 200, IMap? map = null, bool isHostile = true,
         Dictionary<CreatureFlagAttribute, ushort>? flags = null, string? name = null, ISpawnPoint? spawn = null,
-        bool withoutSpawn = false, MonsterSpawnArea? spawnArea = null, ushort? corpseId = null)
+        bool withoutSpawn = false, MonsterSpawnArea? spawnArea = null, ushort? corpseId = null, uint experience = 0)
     {
         map ??= MapTestDataBuilder.Build(100, 110, 100, 110, 7, 7);
         var pathFinder = new PathFinder(map);
@@ -33,6 +33,7 @@ public static class MonsterTestDataBuilder
             Name = name ?? "Monster X",
             MaxHealth = maxHealth,
             Speed = speed,
+            Experience = experience,
             TargetChance = new IntervalChance(1000, 50),
             Attacks =
             [

@@ -5,15 +5,18 @@ using NeoServer.Domain.Party;
 
 namespace NeoServer.Domain.Creatures.Services;
 
-public class ExperienceSharingService : IExperienceSharingService
+public class ExperienceSharingService(IExperienceStageService experienceStageService) : IExperienceSharingService
 {
     // TODO: Find a better way to declare these, like dependency injection or something.
     // I'm not super familiar with how EventHandlers are created yet.
 
     // Each base experience modifier and experience bonus contains its own logic for when to apply and how much.
 
+    // The stage multiplier comes first so that each player's share of the damage is taken from the experience
+    // that player would earn alone at their level.
     private readonly IEnumerable<IBaseExperienceModifier> _baseExperienceModifiers = new List<IBaseExperienceModifier>
     {
+        new StageExperienceModifier(experienceStageService),
         new ProportionalExperienceModifier()
     };
 
