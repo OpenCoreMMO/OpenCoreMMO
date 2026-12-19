@@ -238,11 +238,11 @@ public class Player : CombatActor, IPlayer
 
     public IInventory Inventory { get; private set; }
 
-    public uint Experience
+    public long Experience
     {
         get
         {
-            if (Skills.TryGetValue(SkillType.Level, out var skill)) return (uint)skill.Count;
+            if (Skills.TryGetValue(SkillType.Level, out var skill)) return (long)skill.Count;
             return 0;
         }
     }

@@ -7,6 +7,9 @@ namespace NeoServer.Networking.Packets.Outgoing.Player;
 
 public class PlayerStatusPacket : OutgoingPacket
 {
+    // The client debugs after 2,147,483,647 experience, so a player who has earned more is shown as having that much.
+    private const long MaxExperienceShownByClient = 0x7FFFFFFF;
+
     private readonly IPlayer player;
 
     public PlayerStatusPacket(IPlayer player)
@@ -21,8 +24,7 @@ public class PlayerStatusPacket : OutgoingPacket
         message.AddUInt16((ushort)Math.Min(ushort.MaxValue, player.MaxHealthPoints));
         message.AddUInt32((uint)player.FreeCapacity * 100);
 
-        message.AddUInt32(Math.Min(0x7FFFFFFF,
-            player.Experience)); // Experience: Client debugs after 2,147,483,647 exp
+        message.AddUInt32((uint)Math.Clamp(player.Experience, 0, MaxExperienceShownByClient));
 
         message.AddUInt16(player.Level);
         message.AddByte(player.LevelPercent);

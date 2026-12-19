@@ -69,9 +69,11 @@ public class ExperienceSharingService(IExperienceStageService experienceStageSer
     /// <summary>
     ///     A single reward cannot hold more than <see cref="uint.MaxValue" />, so a larger amount is granted as that
     ///     cap. The limit is applied here, after the damage share and the bonuses, so that it caps what the player
-    ///     actually earned instead of the full reward of the monster. It is applied before narrowing because the
-    ///     language does not define out-of-range double to uint conversions, and they throw when overflow checking
-    ///     is on. A share of no damage at all is not a number and earns nothing.
+    ///     actually earned instead of the full reward of the monster. It limits one reward, not what the player has
+    ///     in total, and the player's own bonuses, such as stamina, are added on top when the experience is granted.
+    ///     It is applied before narrowing because the language does not define out-of-range double to uint
+    ///     conversions, and they throw when overflow checking is on. A share of no damage at all is not a number
+    ///     and earns nothing.
     /// </summary>
     private static uint ToGrantedExperience(double experience)
     {

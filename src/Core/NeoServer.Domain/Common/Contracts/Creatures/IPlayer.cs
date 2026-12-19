@@ -52,7 +52,12 @@ public interface IPlayer : ICombatActor, ISociableCreature, IBankable
     byte LevelPercent { get; }
     ushort MagicLevel { get; }
 
-    uint Experience { get; }
+    /// <summary>
+    ///     Everything the player has earned so far. It is not limited to what fits in 32 bits, because a single
+    ///     reward can already be worth close to that and the rewards add up.
+    /// </summary>
+    long Experience { get; }
+
     byte SoulPoints { get; }
 
     float FreeCapacity { get; }

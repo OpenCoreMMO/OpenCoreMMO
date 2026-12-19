@@ -2,7 +2,6 @@ using FluentAssertions;
 using NeoServer.Data.InMemory.DataStores;
 using NeoServer.Domain.Common;
 using NeoServer.Domain.Common.Contracts.DataStores;
-using NeoServer.Domain.Common.Creatures;
 using NeoServer.Domain.Creatures.Player.Vocation;
 using NeoServer.Domain.Creatures.Services;
 using NeoServer.Domain.Tests.Helpers;
@@ -124,17 +123,14 @@ public class ExperienceSharingServiceStagesTest
         monster.ReceivedDamages.AddOrUpdateDamage(partyMember, 100, false);
 
         var service = CreateService(new GameConfiguration(ExperienceRate: 20000));
-
-        // The experience counter is read directly because Player.Experience narrows it to a uint, which cannot
-        // tell a gain of the cap apart from one that is a little smaller.
-        var experienceBefore = killer.Skills[SkillType.Level].Count;
+        var experienceBefore = killer.Experience;
 
         // Act
         service.Share(monster);
 
         // Assert: 90% of the capped experience plus the 20% bonus of a party with two vocations is still above the
         // cap, so the killer earns the cap instead of a wrapped-around small amount.
-        (killer.Skills[SkillType.Level].Count - experienceBefore).Should().Be(uint.MaxValue);
+        (killer.Experience - experienceBefore).Should().Be(uint.MaxValue);
     }
 
     [Fact]
@@ -158,6 +154,27 @@ public class ExperienceSharingServiceStagesTest
 
         // Assert: 10% of the full amount fits in a reward, so the cap must not shrink it to 10% of the cap.
         (contributor.Experience - experienceBefore).Should().Be(2_000_000_000);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Player_counts_the_whole_stamina_bonus_on_top_of_a_kill_worth_the_experience_cap()
+    {
+        // Arrange: a premium player with enough stamina earns 50% on top of what a kill grants.
+        var player = PlayerTestDataBuilder.Build(premiumTime: 30, level: 10);
+
+        // At the shipped flat rate this monster is worth far more than a single reward can hold.
+        var monster = MonsterTestDataBuilder.Build(experience: 1_000_000);
+        monster.ReceivedDamages.AddOrUpdateDamage(player, 100, false);
+
+        var service = CreateService(new GameConfiguration(ExperienceRate: 20000));
+        var experienceBefore = player.Experience;
+
+        // Act
+        service.Share(monster);
+
+        // Assert: the capped 4,294,967,295 plus 50% is 6,442,450,942, which a uint cannot hold.
+        (player.Experience - experienceBefore).Should().Be(6_442_450_942);
     }
 
     private static ExperienceSharingService CreateService(GameConfiguration configuration)
