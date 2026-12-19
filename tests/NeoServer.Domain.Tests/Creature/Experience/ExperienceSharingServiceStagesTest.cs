@@ -2,6 +2,7 @@ using FluentAssertions;
 using NeoServer.Data.InMemory.DataStores;
 using NeoServer.Domain.Common;
 using NeoServer.Domain.Common.Contracts.DataStores;
+using NeoServer.Domain.Common.Creatures;
 using NeoServer.Domain.Creatures.Player.Vocation;
 using NeoServer.Domain.Creatures.Services;
 using NeoServer.Domain.Tests.Helpers;
@@ -103,6 +104,37 @@ public class ExperienceSharingServiceStagesTest
         (partyMemberOne.Experience - experienceBefore[0]).Should().Be(360);
         (partyMemberTwo.Experience - experienceBefore[1]).Should().Be(180);
         (soloPlayer.Experience - experienceBefore[2]).Should().Be(150);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Party_member_earns_the_experience_cap_when_the_shared_bonus_would_exceed_it()
+    {
+        // Arrange
+        var vocationStore = CreateVocationStore(1, 2);
+        var killer = PlayerTestDataBuilder.Build(vocationType: 1, vocationStore: vocationStore, level: 10);
+        var partyMember = PlayerTestDataBuilder.Build(2, vocationType: 2, vocationStore: vocationStore, level: 10);
+
+        var party = PartyTestDataBuilder.Build(null, killer, partyMember);
+        party.IsSharedExperienceEnabled = true;
+
+        // At the shipped flat rate a monster this strong is worth more than a single kill can grant.
+        var monster = MonsterTestDataBuilder.Build(experience: 1_000_000);
+        monster.ReceivedDamages.AddOrUpdateDamage(killer, 900, false);
+        monster.ReceivedDamages.AddOrUpdateDamage(partyMember, 100, false);
+
+        var service = CreateService(new GameConfiguration(ExperienceRate: 20000));
+
+        // The experience counter is read directly because Player.Experience narrows it to a uint, which cannot
+        // tell a gain of the cap apart from one that is a little smaller.
+        var experienceBefore = killer.Skills[SkillType.Level].Count;
+
+        // Act
+        service.Share(monster);
+
+        // Assert: 90% of the capped experience plus the 20% bonus of a party with two vocations is still above the
+        // cap, so the killer earns the cap instead of a wrapped-around small amount.
+        (killer.Skills[SkillType.Level].Count - experienceBefore).Should().Be(uint.MaxValue);
     }
 
     private static ExperienceSharingService CreateService(GameConfiguration configuration)

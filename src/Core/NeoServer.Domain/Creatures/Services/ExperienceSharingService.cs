@@ -54,11 +54,25 @@ public class ExperienceSharingService(IExperienceStageService experienceStageSer
             // Multiply the base experience by each bonus group value.
             // Ex. Monster Experience * Standard Bonuses * Stamina Bonuses * World Multiplier.
             var experience = baseExperience;
-            foreach (var bonus in bonusesByGroup) experience = (uint)(experience * (1 + bonus.Value));
+            foreach (var bonus in bonusesByGroup)
+            {
+                experience = ApplyBonus(experience, bonus.Value);
+            }
 
             // Now that it's been calculated. Grant the player experience.
             player?.GainExperience(experience);
         }
+    }
+
+    /// <summary>
+    ///     Multiplies the experience by the bonus. A single kill cannot grant more than <see cref="uint.MaxValue" />,
+    ///     so a bonus on top of experience that is already close to it stays at that cap. The result is clamped before
+    ///     it is narrowed because the language does not define out-of-range double to uint conversions, and they throw
+    ///     when overflow checking is on.
+    /// </summary>
+    private static uint ApplyBonus(uint experience, double bonus)
+    {
+        return (uint)Math.Clamp(experience * (1 + bonus), 0.0, uint.MaxValue);
     }
 
     private static double CalculateTotalExperienceBonus(IEnumerable<IExperienceBonus> bonuses, IPlayer player,
