@@ -12,9 +12,7 @@ internal static class ReplaceItemOnContainerOperation
     {
         if (fromItem.Location.Type != LocationType.Container) return Result<IItem>.NotApplicable;
 
-        var container = by?.Containers[fromItem.Location.ContainerId];
-
-        container ??= fromItem.CanBeMoved && fromItem.Owner is IContainer owner ? owner : null;
+        var container = FindContainer(by, fromItem);
 
         if (container is null) return Result<IItem>.NotApplicable;
 
@@ -23,7 +21,11 @@ internal static class ReplaceItemOnContainerOperation
 
         container.RemoveItem(fromItem, fromItem.Amount);
 
-        if (toItemType is null) return Result<IItem>.Ok(null);
+        if (toItemType is null)
+        {
+            fromItem.MarkAsDeleted();
+            return Result<IItem>.Ok(null);
+        }
 
         var createdItem = itemFactory.Create(toItemType, fromItem.Location);
         if (createdItem is null) return Result<IItem>.Ok(null);
@@ -38,5 +40,22 @@ internal static class ReplaceItemOnContainerOperation
         return tileResult.Value.Succeeded
             ? Result<IItem>.Ok(createdItem)
             : Result<IItem>.Fail(tileResult.Value.Error);
+    }
+
+    /// <summary>
+    ///     Finds the container the item is in. The container the item reports as its parent is the first choice because
+    ///     it needs no player: an item whose decay timer ran out is replaced without anyone taking part in it, and the
+    ///     players that have the container open are told about the change by the container itself.
+    /// </summary>
+    private static IContainer FindContainer(IPlayer by, IItem fromItem)
+    {
+        // The parent can be left over from a container the item was moved out of, so it must still hold the item.
+        if (fromItem.Parent is IContainer parent && parent.Items.Contains(fromItem)) return parent;
+
+        var container = by?.Containers[fromItem.Location.ContainerId];
+
+        if (container is not null) return container;
+
+        return fromItem.CanBeMoved && fromItem.Owner is IContainer owner ? owner : null;
     }
 }
