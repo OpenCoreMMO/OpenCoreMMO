@@ -1,7 +1,11 @@
-﻿using NeoServer.Domain.Creatures.Player.Inventory;
+﻿using NeoServer.Domain.Common.Contracts.Creatures;
+using NeoServer.Domain.Common.Contracts.Items;
+using NeoServer.Domain.Creatures.Player.Inventory;
 using NeoServer.Domain.Items.Services;
 using NeoServer.Domain.SafeTrade;
 using NeoServer.Domain.SafeTrade.Operations;
+using NeoServer.Domain.SafeTrade.Request;
+using NeoServer.Domain.SafeTrade.Trackers;
 using NeoServer.Domain.SafeTrade.Validations;
 using NeoServer.Domain.Tests.Helpers;
 using NeoServer.Domain.Tests.Helpers.Map;
@@ -44,6 +48,64 @@ public class TradeCompletionTests
 
         player.Inventory[Slot.Left].Should().Be(item2);
         secondPlayer.Inventory[Slot.Left].Should().Be(item1);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Trade_is_not_completed_when_requested_player_accepted_a_trade_with_someone_else()
+    {
+        //arrange
+        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
+
+        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
+
+        var requestingPlayer = PlayerTestDataBuilder.Build(capacity: 100);
+        var requestedPlayer = PlayerTestDataBuilder.Build(capacity: 100);
+        var otherPartner = PlayerTestDataBuilder.Build(capacity: 100);
+
+        var requestingPlayerItem = ItemTestDataBuilder.CreateWeaponItem(1, weight: 100);
+        var requestedPlayerItem = ItemTestDataBuilder.CreateWeaponItem(1, weight: 100);
+
+        ((DynamicTile)map[100, 100, 7]).AddCreature(requestingPlayer);
+        ((DynamicTile)map[101, 100, 7]).AddCreature(requestedPlayer);
+        ((DynamicTile)map[102, 100, 7]).AddCreature(otherPartner);
+
+        requestingPlayer.Inventory.AddItem(requestingPlayerItem, Slot.Left);
+        requestedPlayer.Inventory.AddItem(requestedPlayerItem, Slot.Left);
+
+        // The requested player offered nothing back to the requesting player, but accepted a trade with someone else.
+        var invitation = TrackTrade(requestingPlayer, requestedPlayer, requestingPlayerItem);
+        var otherTrade = TrackTrade(requestedPlayer, otherPartner, requestedPlayerItem);
+        otherTrade.Accept();
+
+        //act
+        var result = tradeSystem.AcceptTrade(requestingPlayer);
+
+        //assert
+        result.Should().Be(SafeTradeError.None);
+
+        requestingPlayer.Inventory[Slot.Left].Should().Be(requestingPlayerItem);
+        requestedPlayer.Inventory[Slot.Left].Should().Be(requestedPlayerItem);
+
+        SafeTradeSystem.GetTradedItems(requestingPlayer).Should().Equal(requestingPlayerItem);
+        SafeTradeSystem.GetTradedItems(requestedPlayer).Should().Equal(requestedPlayerItem);
+
+        tradeSystem.Cancel(invitation);
+        tradeSystem.Cancel(otherTrade);
+    }
+
+    /// <summary>
+    ///     Tracks a trade without going through the request validation, so a player can hold an invitation
+    ///     and a trade of their own at the same time.
+    /// </summary>
+    private static TradeRequest TrackTrade(IPlayer requestingPlayer, IPlayer requestedPlayer, IItem item)
+    {
+        var tradeRequest = new TradeRequest(requestingPlayer, requestedPlayer, [item]);
+
+        TradeRequestTracker.Track(tradeRequest);
+        ItemTradedTracker.TrackItems(tradeRequest.Items, tradeRequest);
+
+        return tradeRequest;
     }
 
     [Fact]

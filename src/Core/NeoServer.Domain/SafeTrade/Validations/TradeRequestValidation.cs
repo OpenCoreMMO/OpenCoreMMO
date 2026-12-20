@@ -24,7 +24,7 @@ internal class TradeRequestValidation
         // Ensure that the two players are not the same
         if (BothPlayersAreTheSame(firstPlayer, secondPlayer)) return SafeTradeError.BothPlayersAreTheSame;
 
-        if (PlayerIsAlreadyTrading(firstPlayer)) return SafeTradeError.PlayerAlreadyTrading;
+        if (PlayerIsAlreadyTrading(firstPlayer, secondPlayer)) return SafeTradeError.PlayerAlreadyTrading;
 
         if (TradeHasNoItems(firstPlayer, items)) return SafeTradeError.TradeHasNoItems;
 
@@ -85,7 +85,7 @@ internal class TradeRequestValidation
 
     private static bool PlayerIsNotCloseEnough(IPlayer firstPlayer, IPlayer secondPlayer)
     {
-        if (firstPlayer.Location.GetMaxSqmDistance(secondPlayer.Location) > 2)
+        if (TradeRange.AreTooFarApart(firstPlayer, secondPlayer))
         {
             OperationFailService.Send(firstPlayer.CreatureId, $"{secondPlayer.Name} tells you to move close.");
             return true;
@@ -105,11 +105,13 @@ internal class TradeRequestValidation
         return false;
     }
 
-    private static bool PlayerIsAlreadyTrading(IPlayer player)
+    private static bool PlayerIsAlreadyTrading(IPlayer firstPlayer, IPlayer secondPlayer)
     {
-        if (TradeRequestTracker.GetTradeRequest(player) is not null)
+        // A player that was invited to trade can only answer the player who invited them.
+        if (TradeRequestTracker.GetTradeRequest(firstPlayer) is not null ||
+            HasTradeRequestFromAnotherPlayer(firstPlayer, secondPlayer))
         {
-            OperationFailService.Send(player.CreatureId, "You are already trading.");
+            OperationFailService.Send(firstPlayer.CreatureId, "You are already trading.");
             return true;
         }
 
@@ -131,11 +133,32 @@ internal class TradeRequestValidation
     {
         var tradeRequest = TradeRequestTracker.GetTradeRequest(secondPlayer);
 
-        if (tradeRequest is not null &&
-            tradeRequest.PlayerRequested.CreatureId != firstPlayer.CreatureId)
+        var isTradingWithAnotherPlayer = tradeRequest is not null &&
+                                         tradeRequest.PlayerRequested.CreatureId != firstPlayer.CreatureId;
+
+        // The second player can also be busy answering the invitation of someone else.
+        if (isTradingWithAnotherPlayer || HasTradeRequestFromAnotherPlayer(secondPlayer, firstPlayer))
         {
             OperationFailService.Send(firstPlayer.CreatureId, "This person is already trading.");
             return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    ///     Whether a player other than the allowed one started a trade with the given player.
+    /// </summary>
+    private static bool HasTradeRequestFromAnotherPlayer(IPlayer player, IPlayer allowedRequestingPlayer)
+    {
+        var addressedTradeRequests = TradeRequestTracker.GetTradeRequestsAddressedTo(player);
+
+        for (var i = 0; i < addressedTradeRequests.Count; i++)
+        {
+            if (addressedTradeRequests[i].PlayerRequesting.CreatureId != allowedRequestingPlayer.CreatureId)
+            {
+                return true;
+            }
         }
 
         return false;

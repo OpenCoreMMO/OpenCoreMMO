@@ -175,6 +175,32 @@ public class PreTradeValidationTests
     }
 
     [Fact]
+    [Trait("Category", "Validation")]
+    public void Trade_fails_when_second_player_is_next_to_player_but_on_another_floor()
+    {
+        //arrange
+        var map = new Map(new Domain.World.World(), new Mock<IEventAggregator>().Object, new Mock<ILogger>().Object);
+        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
+
+        var tile = (DynamicTile)MapTestDataBuilder.CreateTile(new Location(100, 100, 7));
+        var tileOnAnotherFloor = (DynamicTile)MapTestDataBuilder.CreateTile(new Location(101, 100, 8));
+
+        var player = PlayerTestDataBuilder.Build();
+        var secondPlayer = PlayerTestDataBuilder.Build(name: "Player2");
+
+        var item = ItemTestDataBuilder.CreateWeaponItem(1);
+
+        tile.AddCreature(player);
+        tileOnAnotherFloor.AddCreature(secondPlayer);
+
+        //act
+        var result = tradeSystem.Request(player, secondPlayer, item);
+
+        //assert
+        result.Should().Be(SafeTradeError.PlayersNotCloseToEachOther);
+    }
+
+    [Fact]
     public void Trade_fails_when_there_is_a_wall_in_middle_of_two_players()
     {
         //arrange
@@ -227,6 +253,68 @@ public class PreTradeValidationTests
 
         //assert
         result.Should().Be(SafeTradeError.SecondPlayerAlreadyTrading);
+    }
+
+    [Fact]
+    [Trait("Category", "Validation")]
+    public void Trade_fails_when_player_was_invited_to_trade_by_another_player()
+    {
+        //arrange
+        var map = new Map(new Domain.World.World(), new Mock<IEventAggregator>().Object, new Mock<ILogger>().Object);
+        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
+
+        var inviter = PlayerTestDataBuilder.Build();
+        var invitedPlayer = PlayerTestDataBuilder.Build();
+        var thirdPlayer = PlayerTestDataBuilder.Build();
+
+        tradeSystem.Request(inviter, invitedPlayer, ItemTestDataBuilder.CreateWeaponItem(1));
+
+        //act
+        var result = tradeSystem.Request(invitedPlayer, thirdPlayer, ItemTestDataBuilder.CreateWeaponItem(1));
+
+        //assert
+        result.Should().Be(SafeTradeError.PlayerAlreadyTrading);
+    }
+
+    [Fact]
+    [Trait("Category", "Validation")]
+    public void Trade_fails_when_second_player_was_invited_to_trade_by_another_player()
+    {
+        //arrange
+        var map = new Map(new Domain.World.World(), new Mock<IEventAggregator>().Object, new Mock<ILogger>().Object);
+        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
+
+        var inviter = PlayerTestDataBuilder.Build();
+        var invitedPlayer = PlayerTestDataBuilder.Build();
+        var thirdPlayer = PlayerTestDataBuilder.Build();
+
+        tradeSystem.Request(inviter, invitedPlayer, ItemTestDataBuilder.CreateWeaponItem(1));
+
+        //act
+        var result = tradeSystem.Request(thirdPlayer, invitedPlayer, ItemTestDataBuilder.CreateWeaponItem(1));
+
+        //assert
+        result.Should().Be(SafeTradeError.SecondPlayerAlreadyTrading);
+    }
+
+    [Fact]
+    [Trait("Category", "Validation")]
+    public void Trade_succeeds_when_invited_player_offers_an_item_back_to_the_player_who_invited_them()
+    {
+        //arrange
+        var map = new Map(new Domain.World.World(), new Mock<IEventAggregator>().Object, new Mock<ILogger>().Object);
+        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
+
+        var inviter = PlayerTestDataBuilder.Build();
+        var invitedPlayer = PlayerTestDataBuilder.Build();
+
+        tradeSystem.Request(inviter, invitedPlayer, ItemTestDataBuilder.CreateWeaponItem(1));
+
+        //act
+        var result = tradeSystem.Request(invitedPlayer, inviter, ItemTestDataBuilder.CreateWeaponItem(1));
+
+        //assert
+        result.Should().Be(SafeTradeError.None);
     }
 
     [Fact]

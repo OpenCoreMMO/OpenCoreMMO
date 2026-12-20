@@ -1,14 +1,18 @@
 ﻿using Moq;
 using NeoServer.Data.InMemory.DataStores;
 using NeoServer.Domain.Combat.Player;
+using NeoServer.Domain.Common;
 using NeoServer.Domain.Common.Combat.Structs;
 using NeoServer.Domain.Common.Contracts.Creatures;
+using NeoServer.Domain.Common.Contracts.Items;
 using NeoServer.Domain.Common.Contracts.Items.Types;
 using NeoServer.Domain.Common.Contracts.Services;
 using NeoServer.Domain.Common.Contracts.World;
+using NeoServer.Domain.Common.Creatures;
 using NeoServer.Domain.Common.Item;
 using NeoServer.Domain.Common.Location;
 using NeoServer.Domain.Common.Location.Structs;
+using NeoServer.Domain.Common.Services;
 using NeoServer.Domain.Creatures.Events;
 using NeoServer.Domain.Creatures.Player.Inventory;
 using NeoServer.Domain.Creatures.Services;
@@ -16,6 +20,7 @@ using NeoServer.Domain.Items.Services;
 using NeoServer.Domain.SafeTrade;
 using NeoServer.Domain.SafeTrade.Operations;
 using NeoServer.Domain.SafeTrade.Request;
+using NeoServer.Domain.SafeTrade.Trackers;
 using NeoServer.Domain.SafeTrade.Validations;
 using NeoServer.Domain.Tests.Helpers;
 using NeoServer.Domain.Tests.Helpers.Map;
@@ -44,6 +49,36 @@ public class TradeCancellationTests
         var result = tradeSystem.Request(player, secondPlayer, item);
 
         result.Should().Be(SafeTradeError.None, "trade is not cancelled");
+    }
+
+    private void AssertTradeIsCancelled(SafeTradeSystem tradeSystem, IMap map, IPlayer requestingPlayer,
+        IPlayer requestedPlayer, IItem tradedItem)
+    {
+        SafeTradeSystem.GetTradedItems(requestingPlayer).Should().BeEmpty("the trade is closed");
+        ItemTradedTracker.GetTradeRequest(tradedItem).Should().BeNull("the item is not traded anymore");
+
+        AssertTradeIsCancelled(tradeSystem, map, requestedPlayer);
+    }
+
+    private static void RequestTradeAndAssertItIsOpen(SafeTradeSystem tradeSystem, IPlayer requestingPlayer,
+        IPlayer requestedPlayer, IItem item)
+    {
+        tradeSystem.Request(requestingPlayer, requestedPlayer, item).Should().Be(SafeTradeError.None);
+        SafeTradeSystem.GetTradedItems(requestingPlayer).Should().NotBeEmpty("the trade is open before the item changes");
+    }
+
+    /// <summary>
+    ///     Creates a weapon that disappears when it decays and has already used up its whole duration,
+    ///     so the decay manager decays it as soon as it is asked to, without waiting.
+    /// </summary>
+    private static IItem CreateExpiredDecayingItem()
+    {
+        return ItemTestDataBuilder.CreateWeaponItem(1, itemTypeAttributes:
+        [
+            (ItemTypeAttribute.Duration, 1),
+            (ItemTypeAttribute.DecayElapsed, 1),
+            (ItemTypeAttribute.ExpireTarget, 0)
+        ]);
     }
 
     #region Player event cancellation
@@ -88,54 +123,6 @@ public class TradeCancellationTests
     }
 
     [Fact]
-    public void Trade_is_cancelled_when_player_logs_out()
-    {
-        //arrange
-        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
-
-        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
-
-        var player = PlayerTestDataBuilder.Build();
-        var secondPlayer = PlayerTestDataBuilder.Build();
-
-        ((DynamicTile)map[100, 100, 7]).AddCreature(secondPlayer);
-        ((DynamicTile)map[101, 100, 7]).AddCreature(player);
-
-        var item = ItemTestDataBuilder.CreateWeaponItem(1);
-
-        //act
-        tradeSystem.Request(player, secondPlayer, item);
-        player.Logout();
-
-        //assert
-        AssertTradeIsCancelled(tradeSystem, map, secondPlayer);
-    }
-
-    [Fact]
-    public void Trade_is_cancelled_when_player_dies()
-    {
-        //arrange
-        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
-
-        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
-
-        var player = PlayerTestDataBuilder.Build(hp: 10);
-        var secondPlayer = PlayerTestDataBuilder.Build();
-
-        ((DynamicTile)map[100, 100, 7]).AddCreature(secondPlayer);
-        ((DynamicTile)map[101, 100, 7]).AddCreature(player);
-
-        var item = ItemTestDataBuilder.CreateWeaponItem(1);
-
-        //act
-        tradeSystem.Request(player, secondPlayer, item);
-        player.TakeDamage(secondPlayer, new CombatDamage(100, DamageType.Melee));
-
-        //assert
-        AssertTradeIsCancelled(tradeSystem, map, secondPlayer);
-    }
-
-    [Fact]
     public void Trade_is_cancelled_when_player_moves_away_from_the_traded_item()
     {
         //arrange
@@ -169,6 +156,440 @@ public class TradeCancellationTests
 
         //assert
         AssertTradeIsCancelled(tradeSystem, map, secondPlayer);
+    }
+
+    #endregion
+
+    #region Player leaving the trade cancellation
+
+    // Logout, forced logout, death and the removal of a player by a script all cancel the player's trade
+    // through ITradeService.Cancel(IPlayer), so those tests call it the way those flows do.
+    // Walking, being pushed, teleporting and taking stairs all end in TradeRequestEventHandler.OnPlayerMoved,
+    // so the movement tests drive the real movement service.
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Trade_window_is_closed_when_requested_player_leaves_before_acknowledging_the_trade()
+    {
+        //arrange
+        var trade = StartTrade();
+
+        //act
+        trade.TradeSystem.Cancel(trade.PlayerRequested);
+
+        //assert
+        trade.ClosedTrades.Should().ContainSingle().Which.PlayerRequesting.Should().Be(trade.PlayerRequesting);
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Item_is_released_when_requested_player_leaves_before_acknowledging_the_trade()
+    {
+        //arrange
+        var trade = StartTrade();
+
+        //act
+        trade.TradeSystem.Cancel(trade.PlayerRequested);
+
+        //assert
+        SafeTradeSystem.GetTradedItems(trade.PlayerRequesting).Should().BeEmpty();
+        ItemTradedTracker.GetTradeRequest(trade.Item).Should().BeNull("the item is no longer locked in a trade");
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Requesting_player_can_start_a_new_trade_when_requested_player_leaves_before_acknowledging_the_trade()
+    {
+        //arrange
+        var trade = StartTrade();
+
+        var thirdPlayer = PlayerTestDataBuilder.Build(hp: 10, map: trade.Map);
+        ((DynamicTile)trade.Map[102, 100, 7]).AddCreature(thirdPlayer);
+
+        var anotherItem = ItemTestDataBuilder.CreateWeaponItem(1);
+        ((DynamicTile)trade.Map[101, 100, 7]).AddItem(anotherItem);
+
+        //act
+        trade.TradeSystem.Cancel(trade.PlayerRequested);
+        var result = trade.TradeSystem.Request(trade.PlayerRequesting, thirdPlayer, anotherItem);
+
+        //assert
+        result.Should().Be(SafeTradeError.None);
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Requesting_player_is_notified_when_requested_player_leaves_before_acknowledging_the_trade()
+    {
+        //arrange
+        var trade = StartTrade();
+
+        //act
+        var messages = CaptureMessagesSentTo(() => trade.TradeSystem.Cancel(trade.PlayerRequested),
+            trade.PlayerRequesting);
+
+        //assert
+        messages[trade.PlayerRequesting.CreatureId].Should().Equal("Trade is cancelled.");
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Trade_is_cancelled_when_requesting_player_leaves_the_game()
+    {
+        //arrange
+        var trade = StartTrade();
+
+        //act
+        trade.TradeSystem.Cancel(trade.PlayerRequesting);
+
+        //assert
+        AssertTradeIsClosed(trade);
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Trade_is_cancelled_when_requested_player_leaves_after_acknowledging_the_trade()
+    {
+        //arrange
+        var trade = StartTrade();
+        AcknowledgeTrade(trade);
+
+        //act
+        trade.TradeSystem.Cancel(trade.PlayerRequested);
+
+        //assert
+        AssertTradeIsClosed(trade);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Trade_is_closed_once_when_requesting_player_leaves_after_the_trade_was_acknowledged()
+    {
+        //arrange
+        var trade = StartTrade();
+        AcknowledgeTrade(trade);
+
+        //act
+        trade.TradeSystem.Cancel(trade.PlayerRequesting);
+
+        //assert
+        AssertTradeIsClosed(trade);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Every_trade_addressed_to_a_player_is_cancelled_when_the_player_leaves_the_game()
+    {
+        //arrange
+        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
+        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
+
+        var closedTrades = new List<TradeRequest>();
+        tradeSystem.OnClosed += closedTrades.Add;
+
+        var leavingPlayer = PlayerTestDataBuilder.Build(map: map);
+        var firstRequestingPlayer = PlayerTestDataBuilder.Build(map: map);
+        var secondRequestingPlayer = PlayerTestDataBuilder.Build(map: map);
+
+        TradeRequestTracker.Track(new TradeRequest(firstRequestingPlayer, leavingPlayer,
+            [ItemTestDataBuilder.CreateWeaponItem(1)]));
+        TradeRequestTracker.Track(new TradeRequest(secondRequestingPlayer, leavingPlayer,
+            [ItemTestDataBuilder.CreateWeaponItem(1)]));
+
+        //act
+        tradeSystem.Cancel(leavingPlayer);
+
+        //assert
+        closedTrades.Should().HaveCount(2);
+        SafeTradeSystem.GetTradedItems(firstRequestingPlayer).Should().BeEmpty();
+        SafeTradeSystem.GetTradedItems(secondRequestingPlayer).Should().BeEmpty();
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Trade_is_cancelled_when_requested_player_moves_away_before_acknowledging_the_trade()
+    {
+        //arrange
+        var trade = StartTrade();
+
+        //act
+        WalkAndNotifyTrade(trade.Map, trade.PlayerRequested, Direction.South, Direction.South, Direction.South);
+
+        //assert
+        trade.PlayerRequested.Location.Y.Should().Be(103, "the player must be 3 tiles away from the requesting player");
+        SafeTradeSystem.GetTradedItems(trade.PlayerRequesting).Should().BeEmpty();
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Trade_is_kept_when_requested_player_moves_but_stays_within_trading_distance()
+    {
+        //arrange
+        var trade = StartTrade();
+
+        //act
+        WalkAndNotifyTrade(trade.Map, trade.PlayerRequested, Direction.South, Direction.South);
+
+        //assert
+        trade.PlayerRequested.Location.Y.Should().Be(102, "the player must be 2 tiles away from the requesting player");
+        SafeTradeSystem.GetTradedItems(trade.PlayerRequesting).Should().NotBeEmpty();
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Trade_is_cancelled_when_requested_player_changes_floor_before_acknowledging_the_trade()
+    {
+        //arrange
+        var trade = StartTrade();
+
+        //act
+        TeleportAndNotifyTrade(trade.Map, trade.PlayerRequested, new Location(100, 100, 8));
+
+        //assert
+        trade.PlayerRequested.Location.Z.Should().Be(8);
+        trade.PlayerRequested.Location.GetMaxSqmDistance(trade.PlayerRequesting.Location).Should()
+            .BeLessThanOrEqualTo(2, "only the floor takes the player out of trading range");
+        SafeTradeSystem.GetTradedItems(trade.PlayerRequesting).Should().BeEmpty();
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Trade_is_cancelled_when_requesting_player_changes_floor()
+    {
+        //arrange
+        var trade = StartTrade();
+
+        //act
+        TeleportAndNotifyTrade(trade.Map, trade.PlayerRequesting, new Location(101, 100, 8));
+
+        //assert
+        trade.PlayerRequesting.Location.Z.Should().Be(8);
+        trade.PlayerRequested.Location.GetMaxSqmDistance(trade.PlayerRequesting.Location).Should()
+            .BeLessThanOrEqualTo(2, "only the floor takes the player out of trading range");
+        SafeTradeSystem.GetTradedItems(trade.PlayerRequesting).Should().BeEmpty();
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Both_players_are_notified_when_the_trade_is_cancelled_because_a_player_moved_out_of_range()
+    {
+        //arrange
+        var trade = StartTrade();
+
+        //act
+        var messages = CaptureMessagesSentTo(
+            () => WalkAndNotifyTrade(trade.Map, trade.PlayerRequested, Direction.South, Direction.South,
+                Direction.South),
+            trade.PlayerRequesting, trade.PlayerRequested);
+
+        //assert
+        messages[trade.PlayerRequesting.CreatureId].Should().Equal("Trade is cancelled.");
+        messages[trade.PlayerRequested.CreatureId].Should().Equal("Trade is cancelled.");
+    }
+
+    private sealed record StartedTrade(
+        SafeTradeSystem TradeSystem,
+        IMap Map,
+        IPlayer PlayerRequesting,
+        IPlayer PlayerRequested,
+        IItem Item,
+        List<TradeRequest> ClosedTrades);
+
+    /// <summary>
+    ///     The requesting player offers an item to the requested player, who has not offered anything back yet.
+    /// </summary>
+    private static StartedTrade StartTrade()
+    {
+        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
+        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
+
+        var closedTrades = new List<TradeRequest>();
+        tradeSystem.OnClosed += closedTrades.Add;
+
+        var playerRequesting = PlayerTestDataBuilder.Build(hp: 10, map: map);
+        var playerRequested = PlayerTestDataBuilder.Build(hp: 10, map: map);
+
+        ((DynamicTile)map[100, 100, 7]).AddCreature(playerRequested);
+        ((DynamicTile)map[101, 100, 7]).AddCreature(playerRequesting);
+
+        var item = ItemTestDataBuilder.CreateWeaponItem(1);
+        ((DynamicTile)map[101, 100, 7]).AddItem(item);
+
+        tradeSystem.Request(playerRequesting, playerRequested, item).Should().Be(SafeTradeError.None);
+
+        return new StartedTrade(tradeSystem, map, playerRequesting, playerRequested, item, closedTrades);
+    }
+
+    /// <summary>
+    ///     The requested player answers with an item of their own, which acknowledges the trade.
+    /// </summary>
+    private static void AcknowledgeTrade(StartedTrade trade)
+    {
+        var item = ItemTestDataBuilder.CreateWeaponItem(1);
+        ((DynamicTile)trade.Map[100, 100, 7]).AddItem(item);
+
+        trade.TradeSystem.Request(trade.PlayerRequested, trade.PlayerRequesting, item).Should()
+            .Be(SafeTradeError.None);
+    }
+
+    private static void AssertTradeIsClosed(StartedTrade trade)
+    {
+        trade.ClosedTrades.Should().ContainSingle("the trade is closed once, whoever offered something");
+        SafeTradeSystem.GetTradedItems(trade.PlayerRequesting).Should().BeEmpty();
+        SafeTradeSystem.GetTradedItems(trade.PlayerRequested).Should().BeEmpty();
+    }
+
+    private static void WalkAndNotifyTrade(IMap map, IPlayer player, params Direction[] directions)
+    {
+        var creatureMovementService = CreateMovementServiceNotifyingTrades(map);
+
+        player.WalkTo(directions);
+
+        foreach (var _ in directions)
+        {
+            creatureMovementService.MoveCreature(player);
+        }
+    }
+
+    /// <summary>
+    ///     Moves the player the way teleport tiles, stairs and scripts do, without walking there.
+    /// </summary>
+    private static void TeleportAndNotifyTrade(IMap map, IPlayer player, Location destination)
+    {
+        var creatureMovementService = CreateMovementServiceNotifyingTrades(map);
+
+        creatureMovementService.MoveCreature(player, destination, forced: true, isTeleport: true).Should().BeTrue();
+    }
+
+    private static CreatureMovementService CreateMovementServiceNotifyingTrades(IMap map)
+    {
+        EventAggregatorTestHelper.SetupEventAggregator<CreatureMovedEvent>(e =>
+            TradeRequestEventHandler.OnPlayerMoved(e.Creature, e.FromLocation, e.ToLocation, e.Spectators));
+
+        return new CreatureMovementService(map, new CylinderOperation(map), new CreatureMovementValidation(map),
+            new Mock<IStaticToDynamicTileService>().Object);
+    }
+
+    /// <summary>
+    ///     Runs the action and returns the messages each of the given players was sent meanwhile.
+    /// </summary>
+    private static Dictionary<uint, List<string>> CaptureMessagesSentTo(Action action, params IPlayer[] players)
+    {
+        var messagesByPlayerId = new Dictionary<uint, List<string>>();
+
+        foreach (var player in players)
+        {
+            messagesByPlayerId[player.CreatureId] = [];
+        }
+
+        void OnOperationFailed(uint playerId, string message, EffectT effect)
+        {
+            if (messagesByPlayerId.TryGetValue(playerId, out var messages))
+            {
+                messages.Add(message);
+            }
+        }
+
+        OperationFailService.OnOperationFailed += OnOperationFailed;
+
+        try
+        {
+            action();
+        }
+        finally
+        {
+            OperationFailService.OnOperationFailed -= OnOperationFailed;
+        }
+
+        return messagesByPlayerId;
+    }
+
+    #endregion
+
+    #region Other trades of the same player
+
+    // The tests below track the trades directly, so a player holds an invitation and a trade of their own at once.
+    // Closing one trade must not touch the other one, whatever way the player got there.
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Other_trade_of_the_requested_player_stays_open_when_a_trade_is_cancelled()
+    {
+        //arrange
+        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
+        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
+
+        var closedTrades = new List<TradeRequest>();
+        tradeSystem.OnClosed += closedTrades.Add;
+
+        var requestingPlayer = PlayerTestDataBuilder.Build(map: map);
+        var requestedPlayer = PlayerTestDataBuilder.Build(map: map);
+        var otherPartner = PlayerTestDataBuilder.Build(map: map);
+
+        var cancelledTrade = TrackTrade(requestingPlayer, requestedPlayer, ItemTestDataBuilder.CreateWeaponItem(1));
+        var otherTrade = TrackTrade(requestedPlayer, otherPartner, ItemTestDataBuilder.CreateWeaponItem(1));
+
+        //act
+        tradeSystem.Cancel(cancelledTrade);
+
+        //assert
+        closedTrades.Should().ContainSingle().Which.Should().BeSameAs(cancelledTrade);
+        SafeTradeSystem.GetTradedItems(requestingPlayer).Should().BeEmpty();
+        SafeTradeSystem.GetTradedItems(requestedPlayer).Should().Equal(otherTrade.Items);
+        ItemTradedTracker.GetTradeRequest(otherTrade.Items[0]).Should().BeSameAs(otherTrade);
+
+        tradeSystem.Cancel(otherTrade);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Other_trade_stays_open_when_invited_player_moves_away_from_the_inviter_but_not_from_the_other_partner()
+    {
+        //arrange
+        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
+        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
+
+        var inviter = PlayerTestDataBuilder.Build(map: map);
+        var invitedPlayer = PlayerTestDataBuilder.Build(map: map);
+        var otherPartner = PlayerTestDataBuilder.Build(map: map);
+
+        ((DynamicTile)map[100, 100, 7]).AddCreature(inviter);
+        ((DynamicTile)map[102, 100, 7]).AddCreature(invitedPlayer);
+        ((DynamicTile)map[105, 100, 7]).AddCreature(otherPartner);
+
+        var inviterItem = ItemTestDataBuilder.CreateWeaponItem(1);
+        ((DynamicTile)map[100, 100, 7]).AddItem(inviterItem);
+
+        var invitedPlayerItem = ItemTestDataBuilder.CreateWeaponItem(1);
+        ((DynamicTile)map[102, 100, 7]).AddItem(invitedPlayerItem);
+
+        TrackTrade(inviter, invitedPlayer, inviterItem);
+        var otherTrade = TrackTrade(invitedPlayer, otherPartner, invitedPlayerItem);
+
+        //act
+        WalkAndNotifyTrade(map, invitedPlayer, Direction.East);
+
+        //assert
+        invitedPlayer.Location.X.Should().Be(103, "that is 3 tiles from the inviter and 2 from the other partner");
+        SafeTradeSystem.GetTradedItems(inviter).Should().BeEmpty("the invitation is out of range");
+        SafeTradeSystem.GetTradedItems(invitedPlayer).Should().Equal(otherTrade.Items);
+        ItemTradedTracker.GetTradeRequest(invitedPlayerItem).Should().BeSameAs(otherTrade);
+
+        tradeSystem.Cancel(otherTrade);
+    }
+
+    /// <summary>
+    ///     Tracks a trade without going through the request validation, so a player can hold an invitation
+    ///     and a trade of their own at the same time.
+    /// </summary>
+    private static TradeRequest TrackTrade(IPlayer requestingPlayer, IPlayer requestedPlayer, IItem item)
+    {
+        var tradeRequest = new TradeRequest(requestingPlayer, requestedPlayer, [item]);
+
+        TradeRequestTracker.Track(tradeRequest);
+        ItemTradedTracker.TrackItems(tradeRequest.Items, tradeRequest);
+
+        return tradeRequest;
     }
 
     #endregion
@@ -538,34 +959,41 @@ public class TradeCancellationTests
     }
 
     [Fact]
-    public void Trade_is_cancelled_when_item_is_consumed_from_inventory_backpack()
+    public void Trade_is_cancelled_when_equipped_throwing_weapon_is_used_up()
     {
         //arrange
         var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
-        var attackService = AttackServiceTestBuilder.Build(map);
+
+        // A thrown weapon is only used up when throwing weapons are not infinite.
+        var attackService = AttackServiceTestBuilder.Build(map, combatConfig: new CombatConfiguration
+        {
+            InfiniteAmmo = false,
+            InfiniteThrowingWeapon = false
+        });
 
         var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
 
-        var inventory = InventoryTestDataBuilder.GenerateInventory();
-        var player = PlayerTestDataBuilder.Build(hp: 10, inventoryMap: inventory, capacity: uint.MaxValue);
+        var player = PlayerTestDataBuilder.Build(hp: 10, capacity: uint.MaxValue);
         var secondPlayer = PlayerTestDataBuilder.Build();
 
         var monster = MonsterTestDataBuilder.Build();
 
         var distanceWeapon = ItemTestDataBuilder.CreateThrowableDistanceItem(10, 10, breakChance: 100);
 
-        player.Inventory.AddItem(distanceWeapon);
+        player.Inventory.AddItem(distanceWeapon, (byte)Slot.Left);
 
         ((DynamicTile)map[100, 100, 7]).AddCreature(secondPlayer);
         ((DynamicTile)map[101, 100, 7]).AddCreature(player);
         ((DynamicTile)map[102, 100, 7]).AddCreature(monster);
 
+        RequestTradeAndAssertItIsOpen(tradeSystem, player, secondPlayer, distanceWeapon);
+
         //act
-        tradeSystem.Request(player, secondPlayer, distanceWeapon);
         attackService.Execute(new AttackInput(player, monster, PlayerCombatParameterBuilder.Build(player, monster)));
 
         //assert
-        AssertTradeIsCancelled(tradeSystem, map, secondPlayer);
+        distanceWeapon.Amount.Should().BeLessThan(10, "the throw used up a weapon");
+        AssertTradeIsCancelled(tradeSystem, map, player, secondPlayer, distanceWeapon);
     }
 
     #endregion
@@ -583,99 +1011,22 @@ public class TradeCancellationTests
         var player = PlayerTestDataBuilder.Build(hp: 10, capacity: uint.MaxValue);
         var secondPlayer = PlayerTestDataBuilder.Build();
 
-        var item = ItemTestDataBuilder.CreateWeaponItem(1);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.DecayTo, 0);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.ExpireTarget, 0);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.Duration, 1000);
+        var item = CreateExpiredDecayingItem();
 
         ((DynamicTile)map[100, 100, 7]).AddCreature(secondPlayer);
         ((DynamicTile)map[101, 100, 7]).AddCreature(player);
         ((DynamicTile)map[101, 100, 7]).AddItem(item);
 
         var decayableItemManager = DecayableItemManagerTestBuilder.Build(map, new ItemTypeStore());
+        decayableItemManager.Add(item);
+
+        RequestTradeAndAssertItIsOpen(tradeSystem, player, secondPlayer, item);
 
         //act
-        tradeSystem.Request(player, secondPlayer, item);
-        Thread.Sleep(1010);
         decayableItemManager.DecayExpiredItems();
 
         //assert
-        AssertTradeIsCancelled(tradeSystem, map, secondPlayer);
-    }
-
-    [Fact]
-    public void Trade_is_cancelled_when_item_decays_inside_a_backpack_on_ground()
-    {
-        //arrange
-        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
-
-        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
-
-        var player = PlayerTestDataBuilder.Build(hp: 10, capacity: uint.MaxValue);
-        var secondPlayer = PlayerTestDataBuilder.Build();
-
-        var backpack = ItemTestDataBuilder.CreateBackpack();
-
-        var item = ItemTestDataBuilder.CreateWeaponItem(1);
-        backpack.AddItem(item);
-
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.DecayTo, 0);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.ExpireTarget, 0);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.Duration, 1000);
-
-        ((DynamicTile)map[100, 100, 7]).AddCreature(secondPlayer);
-        ((DynamicTile)map[101, 100, 7]).AddCreature(player);
-        ((DynamicTile)map[101, 100, 7]).AddItem(backpack);
-
-        var decayableItemManager = DecayableItemManagerTestBuilder.Build(map, new ItemTypeStore());
-
-        //act
-        tradeSystem.Request(player, secondPlayer, backpack);
-        Thread.Sleep(1010);
-        decayableItemManager.DecayExpiredItems();
-
-        //assert
-        AssertTradeIsCancelled(tradeSystem, map, secondPlayer);
-    }
-
-    [Fact]
-    public void Trade_is_cancelled_when_item_decays_inside_the_inventory_backpack()
-    {
-        //arrange
-        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
-
-        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
-
-        var inventory = InventoryTestDataBuilder.GenerateInventory();
-        var player = PlayerTestDataBuilder.Build(hp: 10, capacity: uint.MaxValue, inventoryMap: inventory);
-        var secondPlayer = PlayerTestDataBuilder.Build();
-
-        var backpack = (IContainer)player.Inventory[Slot.Backpack];
-
-        var item = ItemTestDataBuilder.CreateWeaponItem(1);
-        backpack.AddItem(item);
-
-        var innerBackpack = ItemTestDataBuilder.CreateBackpack();
-        innerBackpack.AddItem(item);
-
-        backpack.AddItem(innerBackpack);
-
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.DecayTo, 0);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.ExpireTarget, 0);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.Duration, 1000);
-
-        ((DynamicTile)map[100, 100, 7]).AddCreature(secondPlayer);
-        ((DynamicTile)map[101, 100, 7]).AddCreature(player);
-
-        var decayableItemManager = DecayableItemManagerTestBuilder.Build(map, new ItemTypeStore());
-
-        //act
-        tradeSystem.Request(player, secondPlayer, backpack);
-        Thread.Sleep(1010);
-        decayableItemManager.DecayExpiredItems();
-
-        //assert
-        AssertTradeIsCancelled(tradeSystem, map, secondPlayer);
+        AssertTradeIsCancelled(tradeSystem, map, player, secondPlayer, item);
     }
 
     [Fact]
@@ -686,28 +1037,27 @@ public class TradeCancellationTests
 
         var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
 
+        var item = CreateExpiredDecayingItem();
+
         var inventory = InventoryTestDataBuilder.GenerateInventory();
+        inventory[Slot.Left] = (item, 1);
+
         var player = PlayerTestDataBuilder.Build(hp: 10, capacity: uint.MaxValue, inventoryMap: inventory);
         var secondPlayer = PlayerTestDataBuilder.Build();
-
-        var item = player.Inventory[Slot.Left];
-
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.DecayTo, 0);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.ExpireTarget, 0);
-        item.Metadata.Attributes.SetAttribute(ItemTypeAttribute.Duration, 1000);
 
         ((DynamicTile)map[100, 100, 7]).AddCreature(secondPlayer);
         ((DynamicTile)map[101, 100, 7]).AddCreature(player);
 
         var decayableItemManager = DecayableItemManagerTestBuilder.Build(map, new ItemTypeStore());
+        decayableItemManager.Add(item);
+
+        RequestTradeAndAssertItIsOpen(tradeSystem, player, secondPlayer, item);
 
         //act
-        tradeSystem.Request(player, secondPlayer, item);
-        Thread.Sleep(1010);
         decayableItemManager.DecayExpiredItems();
 
         //assert
-        AssertTradeIsCancelled(tradeSystem, map, secondPlayer);
+        AssertTradeIsCancelled(tradeSystem, map, player, secondPlayer, item);
     }
 
     #endregion

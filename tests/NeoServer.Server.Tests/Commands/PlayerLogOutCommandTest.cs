@@ -1,3 +1,4 @@
+using FluentAssertions;
 using Moq;
 using NeoServer.Data.Interfaces;
 using NeoServer.Domain.Common.Contracts.Creatures;
@@ -5,8 +6,17 @@ using NeoServer.Domain.Common.Contracts.DataStores;
 using NeoServer.Domain.Common.Contracts.Services;
 using NeoServer.Domain.Common.Contracts.World;
 using NeoServer.Domain.Creatures.Services;
+using NeoServer.Domain.Items.Services;
 using NeoServer.Domain.Locker;
 using NeoServer.Domain.Repositories;
+using NeoServer.Domain.SafeTrade;
+using NeoServer.Domain.SafeTrade.Operations;
+using NeoServer.Domain.SafeTrade.Validations;
+using NeoServer.Domain.Tests.Helpers;
+using NeoServer.Domain.Tests.Helpers.Map;
+using NeoServer.Domain.Tests.Helpers.Player;
+using NeoServer.Domain.Tests.Server;
+using NeoServer.Domain.World.Models.Tiles;
 using NeoServer.Server.Commands.Player;
 using NeoServer.Server.Common.Contracts;
 using Xunit;
@@ -85,5 +95,41 @@ public class PlayerLogOutCommandTest
         // Assert
         player.Verify(p => p.Logout(false), Times.Once);
         gameServer.Verify(g => g.CreatureManager.RemovePlayer(It.IsAny<IPlayer>()), Times.Never);
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public void Execute_cancels_the_trade_when_the_requested_player_logs_out_before_acknowledging_it()
+    {
+        // Arrange
+        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
+        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
+
+        var playerRequesting = PlayerTestDataBuilder.Build(hp: 10, map: map);
+        var playerRequested = PlayerTestDataBuilder.Build(hp: 10, map: map);
+
+        ((DynamicTile)map[100, 100, 7]).AddCreature(playerRequested);
+        ((DynamicTile)map[101, 100, 7]).AddCreature(playerRequesting);
+
+        var item = ItemTestDataBuilder.CreateWeaponItem(1);
+        ((DynamicTile)map[101, 100, 7]).AddItem(item);
+
+        tradeSystem.Request(playerRequesting, playerRequested, item).Should().Be(SafeTradeError.None);
+
+        var command = new PlayerLogOutCommand(
+            GameServerTestBuilder.Build(map),
+            new Mock<IPlayerRepository>().Object,
+            new Mock<IPlayerDepotRepository>().Object,
+            new Mock<IPlayerMailItemRepository>().Object,
+            new LockerManager(),
+            tradeSystem,
+            new PlayerChannelService(new Mock<IChatChannelStore>().Object),
+            map);
+
+        // Act
+        command.Execute(playerRequested);
+
+        // Assert
+        SafeTradeSystem.GetTradedItems(playerRequesting).Should().BeEmpty();
     }
 }

@@ -24,18 +24,21 @@ public class CreatureFunctions : LuaScriptInterface, ICreatureFunctions
     private static ICreatureEvents _creatureEvents;
     private static ICreatureMovementService _creatureMovementService;
     private static ICreatureSpeechService _creatureSpeechService;
+    private static ITradeService _tradeService;
 
     public CreatureFunctions(
         IGameCreatureManager gameCreatureManager,
         ICreatureEvents creatureEvents,
         ICreatureMovementService creatureMovementService,
-        ICreatureSpeechService creatureSpeechService
+        ICreatureSpeechService creatureSpeechService,
+        ITradeService tradeService
         ) : base(nameof(CreatureFunctions))
     {
         _gameCreatureManager = gameCreatureManager;
         _creatureEvents = creatureEvents;
         _creatureMovementService = creatureMovementService;
         _creatureSpeechService = creatureSpeechService;
+        _tradeService = tradeService;
     }
 
     public void Init(LuaState luaState)
@@ -610,6 +613,9 @@ public class CreatureFunctions : LuaScriptInterface, ICreatureFunctions
         if (creature is IPlayer player)
         {
             _gameCreatureManager.RemovePlayer(player);
+
+            // The player is gone, so the trade they took part in can no longer be completed.
+            _tradeService.Cancel(player);
         }
         else if (creature is Summon summon)
         {

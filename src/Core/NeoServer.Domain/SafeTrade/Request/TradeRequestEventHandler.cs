@@ -9,6 +9,8 @@ namespace NeoServer.Domain.SafeTrade.Request;
 
 public static class TradeRequestEventHandler
 {
+    private const int MaxDistanceToTradedItem = 1;
+
     private static Action<TradeRequest> CancelTradeAction { get; set; }
     private static HashSet<uint> PlayerEventSubscription { get; } = new();
 
@@ -113,7 +115,7 @@ public static class TradeRequestEventHandler
     }
 
 
-    //Cancel the trade if player moves from a location that is more than one SQM away from the other player
+    //Cancel the trade if a trading player moves too far away from the traded item or from the other player
     public static void OnPlayerMoved(IWalkableCreature creature, Location fromLocation, Location toLocation,
         ICylinderSpectator[] spectators)
     {
@@ -121,23 +123,42 @@ public static class TradeRequestEventHandler
 
         var tradeRequest = TradeRequestTracker.GetTradeRequest(player);
 
-        if (tradeRequest is null) return;
-
-        var item = tradeRequest.Items[0];
-
-        var itemLocation = item.Owner?.Location ?? item.Location;
-        var isFarFromItem = item.Owner is not IPlayer &&
-                            creature.Location.GetMaxSqmDistance(itemLocation) > 1;
-
-        if (isFarFromItem)
+        if (tradeRequest is not null && IsFarFromTradedItemOrPartner(player, tradeRequest))
         {
             CancelTradeAction?.Invoke(tradeRequest);
             return;
         }
 
-        // Check if the player moved to a location that is not next to the other player
-        var isFarFromSecondPlayer = creature.Location.GetMaxSqmDistance(tradeRequest.PlayerRequested.Location) > 2;
-        if (isFarFromSecondPlayer) CancelTradeAction?.Invoke(tradeRequest);
+        // A player that was only invited to trade owns no request, but still has to stay next to who invited them.
+        CancelTradesWithPlayersTooFarAway(player);
+    }
+
+    private static bool IsFarFromTradedItemOrPartner(IPlayer player, TradeRequest tradeRequest)
+    {
+        var item = tradeRequest.Items[0];
+
+        var itemLocation = item.Owner?.Location ?? item.Location;
+        var isFarFromItem = item.Owner is not IPlayer &&
+                            player.Location.GetMaxSqmDistance(itemLocation) > MaxDistanceToTradedItem;
+
+        return isFarFromItem || TradeRange.AreTooFarApart(player, tradeRequest.PlayerRequested);
+    }
+
+    private static void CancelTradesWithPlayersTooFarAway(IPlayer player)
+    {
+        var addressedTradeRequests = TradeRequestTracker.GetTradeRequestsAddressedTo(player);
+
+        for (var i = 0; i < addressedTradeRequests.Count; i++)
+        {
+            var addressedTradeRequest = addressedTradeRequests[i];
+
+            if (!TradeRange.AreTooFarApart(player, addressedTradeRequest.PlayerRequesting))
+            {
+                continue;
+            }
+
+            CancelTradeAction?.Invoke(addressedTradeRequest);
+        }
     }
 
     private static void ItemRemoved(IItem item, IThing _)
