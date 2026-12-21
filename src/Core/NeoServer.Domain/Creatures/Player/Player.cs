@@ -784,10 +784,17 @@ public class Player : CombatActor, IPlayer
 
     public void LookAt(ITile tile)
     {
-        var isClose = Location.IsNextTo(tile.Location);
-        if (tile.TopCreatureOnStack is null && tile.TopDownItemOnStack is null) return;
+        // A creature this player cannot see is skipped, so its tile reads the same as if it was not there.
+        IThing thing = (tile as IDynamicTile)?.GetTopVisibleCreature(this);
+        thing ??= tile.TopDownItemOnStack;
 
-        IThing thing = tile.TopCreatureOnStack is null ? tile.TopDownItemOnStack : tile.TopCreatureOnStack;
+        if (thing is null)
+        {
+            OperationFailService.Send(CreatureId, TextConstants.THERE_IS_NOTHING_INTERESTING);
+            return;
+        }
+
+        var isClose = Location.IsNextTo(tile.Location);
         EventAggregator.Invoke(new PlayerLookedAtEvent(this, thing, isClose));
     }
 

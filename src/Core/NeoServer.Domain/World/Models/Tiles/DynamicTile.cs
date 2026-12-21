@@ -205,19 +205,14 @@ public class DynamicTile : BaseTile, IDynamicTile
     {
         if (Creatures is null) return null;
 
-        foreach (var tileCreature in Creatures)
-            if (creature != null)
-            {
-                if (creature.CanSee(tileCreature)) return tileCreature;
-            }
-            else
-            {
-                var isPlayer = tileCreature is IPlayer;
+        // The last creature to enter the tile is on top of the stack.
+        for (var i = Creatures.Count - 1; i >= 0; i--)
+        {
+            var tileCreature = Creatures[i];
+            var isVisible = creature?.CanSee(tileCreature) ?? !tileCreature.IsInvisible;
 
-                var player = isPlayer ? tileCreature as IPlayer : null;
-
-                if (!tileCreature.IsInvisible && (!isPlayer || !player.IsInvisible)) return tileCreature;
-            }
+            if (isVisible) return tileCreature;
+        }
 
         return null;
     }
