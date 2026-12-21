@@ -1,50 +1,97 @@
 ﻿using System;
-using System.Collections.Generic;
+using System.Xml.Linq;
 using NeoServer.Domain.Creatures;
 
 namespace NeoServer.Loaders.Monsters.Converters;
 
-public class MonsterImmunityConverter
+public static class MonsterImmunityConverter
 {
-    public static ushort Convert(MonsterData data)
+    private static readonly string[] ImmunityAttributes =
+    [
+        "physical", "energy", "fire", "poison", "earth", "drown", "ice", "holy", "death", "lifedrain", "manadrain",
+        "paralyze", "outfit", "bleed", "drunk", "invisible", "invisibility"
+    ];
+
+    /// <summary>
+    ///     Converts the entries under &lt;immunities&gt;, each written as name="fire" or as fire="1"
+    /// </summary>
+    public static ushort Convert(XElement immunities, MonsterLoadContext context)
     {
-        if (data.Immunities is null) return default;
+        var flags = Immunity.None;
+        var isImmuneToBleeding = false;
 
-        ushort flag = 0;
+        foreach (var element in immunities?.Elements() ?? [])
+        {
+            var name = ReadImmunityName(element, context);
+            if (name is null)
+            {
+                continue;
+            }
 
-        foreach (var immunity in data.Immunities)
-            if (HasImmunity(immunity, "lifedrain"))
-                flag |= (ushort)Immunity.LifeDrain;
-            else if (HasImmunity(immunity, "paralyze"))
-                flag |= (ushort)Immunity.Paralysis;
-            else if (HasImmunity(immunity, "invisible"))
-                flag |= (ushort)Immunity.Invisibility;
-            else if (HasImmunity(immunity, "death"))
-                flag |= (ushort)Immunity.Death;
-            else if (HasImmunity(immunity, "fire"))
-                flag |= (ushort)Immunity.Fire;
-            else if (HasImmunity(immunity, "ice"))
-                flag |= (ushort)Immunity.Ice;
-            else if (HasImmunity(immunity, "drown"))
-                flag |= (ushort)Immunity.Drown;
-            else if (HasImmunity(immunity, "drunk"))
-                flag |= (ushort)Immunity.Drunkenness;
-            else if (HasImmunity(immunity, "earth"))
-                flag |= (ushort)Immunity.Earth;
-            else if (HasImmunity(immunity, "energy"))
-                flag |= (ushort)Immunity.Energy;
-            else if (HasImmunity(immunity, "poison"))
-                flag |= (ushort)Immunity.Earth;
-            else if (HasImmunity(immunity, "physical"))
-                flag |= (ushort)Immunity.Physical;
-            else if (HasImmunity(immunity, "holy"))
-                flag |= (ushort)Immunity.Holy;
+            if (name.Equals("bleed", StringComparison.InvariantCultureIgnoreCase))
+            {
+                isImmuneToBleeding = true;
+                continue;
+            }
 
-        return flag;
+            flags |= ParseImmunity(name, context);
+        }
+
+        // Physical immunity is the only protection from bleeding
+        if (isImmuneToBleeding && (flags & Immunity.Physical) == 0)
+        {
+            context.Unsupported("immunity to bleeding without physical immunity");
+        }
+
+        return (ushort)flags;
     }
 
-    private static bool HasImmunity(KeyValuePair<string, byte> immunity, string key)
+    /// <summary>
+    ///     Name of the immunity an entry grants; null when it grants none
+    /// </summary>
+    private static string ReadImmunityName(XElement element, MonsterLoadContext context)
     {
-        return immunity.Key.Contains(key, StringComparison.InvariantCultureIgnoreCase) && immunity.Value == 1;
+        var name = element.Text("name");
+        if (name is not null) return name;
+
+        foreach (var attributeName in ImmunityAttributes)
+        {
+            var attribute = element.Attribute(attributeName);
+            if (attribute is null)
+            {
+                continue;
+            }
+
+            return attribute.IsTrue() ? attributeName : null;
+        }
+
+        context.Warn("unknown immunity");
+        return null;
+    }
+
+    private static Immunity ParseImmunity(string name, MonsterLoadContext context)
+    {
+        switch (name.ToLowerInvariant())
+        {
+            case "physical": return Immunity.Physical;
+            case "energy": return Immunity.Energy;
+            case "fire": return Immunity.Fire;
+            case "poison" or "earth": return Immunity.Earth;
+            case "drown": return Immunity.Drown;
+            case "ice": return Immunity.Ice;
+            case "holy": return Immunity.Holy;
+            case "death": return Immunity.Death;
+            case "lifedrain": return Immunity.LifeDrain;
+            case "manadrain": return Immunity.ManaDrain;
+            case "paralyze": return Immunity.Paralysis;
+            case "drunk": return Immunity.Drunkenness;
+            case "invisible" or "invisibility": return Immunity.Invisibility;
+            case "outfit":
+                context.Unsupported("outfit immunity");
+                return Immunity.None;
+            default:
+                context.Warn($"unknown immunity \"{name}\"");
+                return Immunity.None;
+        }
     }
 }

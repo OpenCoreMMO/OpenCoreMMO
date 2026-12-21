@@ -93,6 +93,14 @@ public class CombatParameter
         public ConditionType Type { get; }
         public uint Duration { get; set; }
         public object Value { get; set; }
+
+        /// <summary>
+        ///     Damage range of a damage-over-time condition. When <see cref="MaxDamage" /> is zero the condition
+        ///     uses the attack's own damage range.
+        /// </summary>
+        public ushort MinDamage { get; set; }
+
+        public ushort MaxDamage { get; set; }
     }
 }
 

@@ -104,21 +104,22 @@ public class LootService(GameConfiguration gameConfiguration, IItemFactory itemF
 
             if (item.Chance < random) continue;
 
-            var itemToDrop = item;
-
             LootItem[] childrenItems = null;
             if (item?.Items?.Length > 0) childrenItems = GetMonsterLoot(item.Items, lootRate);
 
             if (item?.Items?.Length > 0 && childrenItems?.Length == 0) continue;
 
-            var amount = item.Amount;
-            if (amount > 1) amount = (byte)(random % item.Amount + 1);
+            if (item.Amount == 0)
+            {
+                continue;
+            }
 
-            if (amount == 0) continue;
+            // Only stackable items can drop more than one unit at once.
+            var amount = item.Amount > 1 && item.ItemType.IsStackable()
+                ? (ushort)(random % item.Amount + 1)
+                : (ushort)1;
 
-            itemToDrop = new LootItem(itemToDrop.ItemType, Math.Min(amount, (byte)100), itemToDrop.Chance,
-                childrenItems);
-            drop.Add(itemToDrop);
+            drop.Add(new LootItem(item.ItemType, amount, item.Chance, childrenItems));
         }
 
         return drop.ToArray();

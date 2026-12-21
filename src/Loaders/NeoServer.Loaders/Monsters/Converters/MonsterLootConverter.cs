@@ -1,47 +1,110 @@
-﻿using System.Collections.Generic;
-using System.Linq;
-using NeoServer.Domain.Common.Contracts.DataStores;
+﻿using System;
+using System.Collections.Generic;
+using System.Xml.Linq;
+using NeoServer.Domain.Common.Contracts.Items;
+using NeoServer.Domain.Common.Item;
 using NeoServer.Domain.Creatures.Monster.Loot;
-using static NeoServer.Loaders.Monsters.MonsterData;
 
 namespace NeoServer.Loaders.Monsters.Converters;
 
 public static class MonsterLootConverter
 {
-    public static Loot Convert(MonsterData data, IItemTypeStore itemTypeStore)
+    /// <summary>
+    ///     Loot chances are out of this number
+    /// </summary>
+    private const int MaxChance = 100_000;
+
+    /// <summary>
+    ///     Converts the &lt;loot&gt; element. A monster without one drops nothing.
+    /// </summary>
+    public static Loot Convert(XElement loot, MonsterLoadContext context)
     {
-        if (data.Loot is null) return null;
-
-        var items = new List<LootItem>();
-
-        foreach (var item in Normalize(data.Loot)) items.Add(ConvertToLootItem(item, itemTypeStore));
-
-        return new Loot(items.ToArray());
+        return new Loot(ConvertItems(loot, context));
     }
 
-    private static List<LootData> Normalize(List<LootData> lootData)
+    private static LootItem[] ConvertItems(XElement parent, MonsterLoadContext context)
     {
-        return lootData?.GroupBy(x => x.Id)?.Select(gp => new LootData
+        var items = new List<LootItem>();
+
+        foreach (var element in parent?.Elements() ?? [])
         {
-            Chance = gp.FirstOrDefault().Chance,
-            Id = gp.Key,
-            CountMax = gp.Sum(s => byte.TryParse(s.CountMax, out var amount) ? amount : 0).ToString(),
-            Items = Normalize(gp.FirstOrDefault().Items)
-        })?.ToList();
+            var item = ConvertItem(element, context);
+            if (item is null)
+            {
+                continue;
+            }
+
+            items.Add(item);
+        }
+
+        return items.ToArray();
     }
 
-    private static LootItem ConvertToLootItem(LootData item, IItemTypeStore itemTypeStore)
+    private static LootItem ConvertItem(XElement element, MonsterLoadContext context)
     {
-        byte.TryParse(item.CountMax, out var amount);
-        ushort.TryParse(item.Id, out var id);
-        uint.TryParse(item.Chance, out var chance);
+        var itemType = FindItemType(element, context);
+        if (itemType is null) return null;
 
-        var items = new List<LootItem>();
+        var amount = (ushort)Math.Clamp(element.Number("countmax", 1), 1, ushort.MaxValue);
+        var chance = element.Number("chance", element.Number("chance1", MaxChance));
+        if (chance > MaxChance)
+        {
+            context.Warn($"loot chance {chance} is over the maximum of {MaxChance}");
+        }
 
-        if (item?.Items?.Count > 0)
-            foreach (var child in item?.Items)
-                items.Add(ConvertToLootItem(child, itemTypeStore));
+        // A container's content can be written directly in it or inside an <inside> element
+        var children = itemType.Group == ItemGroup.Container
+            ? ConvertItems(element.Element("inside") ?? element, context)
+            : [];
 
-        return new LootItem(itemTypeStore.Get(id), amount == 0 ? (byte)1 : amount, chance, items.ToArray());
+        ReportUnsupportedAttributes(element, context);
+
+        return new LootItem(itemType, amount, (uint)Math.Clamp(chance, 0, MaxChance), children);
+    }
+
+    private static IItemType FindItemType(XElement element, MonsterLoadContext context)
+    {
+        if (element.TryReadNumber("id", out var id))
+        {
+            var itemType = context.FindItem(id);
+            if (!string.IsNullOrEmpty(itemType?.Name)) return itemType;
+
+            context.Warn($"unknown loot item id {id}");
+            return null;
+        }
+
+        var name = element.Text("name");
+        if (name is null)
+        {
+            context.Warn("loot entry without an id or a name");
+            return null;
+        }
+
+        var matches = context.FindItems(name);
+        if (matches.Count == 1) return matches[0];
+
+        context.Warn(matches.Count == 0
+            ? $"unknown loot item \"{name}\""
+            : $"loot item \"{name}\" matches {matches.Count} items, use its id");
+
+        return null;
+    }
+
+    private static void ReportUnsupportedAttributes(XElement element, MonsterLoadContext context)
+    {
+        if (element.Attribute("subtype") is not null)
+        {
+            context.Unsupported("loot subtype");
+        }
+
+        if (element.Attribute("actionId") is not null)
+        {
+            context.Unsupported("loot actionId");
+        }
+
+        if (element.Attribute("text") is not null)
+        {
+            context.Unsupported("loot text");
+        }
     }
 }

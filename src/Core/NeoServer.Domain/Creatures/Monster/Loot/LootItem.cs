@@ -2,4 +2,4 @@
 
 namespace NeoServer.Domain.Creatures.Monster.Loot;
 
-public record LootItem(IItemType ItemType, byte Amount, uint Chance, LootItem[] Items);
+public record LootItem(IItemType ItemType, ushort Amount, uint Chance, LootItem[] Items);

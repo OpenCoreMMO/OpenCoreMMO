@@ -44,5 +44,6 @@ public enum ShootType : byte
     SmallEarth = 39,
     EarthArrow = 40,
     Explosion = 41,
+    Cake = 42,
     WeaponType = 0xfe // 254
 }
