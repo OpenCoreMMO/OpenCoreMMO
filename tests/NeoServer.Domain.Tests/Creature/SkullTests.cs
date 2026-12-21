@@ -1,4 +1,5 @@
 using NeoServer.Domain.Combat.Player;
+using NeoServer.Domain.Common;
 using NeoServer.Domain.Common.Combat.Enums;
 using NeoServer.Domain.Common.Combat.Structs;
 using NeoServer.Domain.Creatures.Player.Modes;
@@ -37,5 +38,25 @@ public class SkullTests
         // Assert
         aggressor.Skull.Should().Be(Skull.White);
         summonMaster.Skull.Should().Be(Skull.None);
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Player_gets_white_skull_for_configured_minutes_when_unjustified_kills_are_below_red_skull_limit()
+    {
+        // Arrange
+        var pvpConfiguration = new PvPConfiguration(DayKillsToRedSkull: 3, DayKillsToBlackSkull: 6,
+            WhiteSkullDurationMinutes: 15);
+        var skullService = new PlayerSkullService(new GameConfiguration(PvP: pvpConfiguration));
+
+        var aggressor = PlayerTestDataBuilder.Build(1, "Aggressor");
+        aggressor.SetNumberOfKills(1, 1, 1);
+
+        // Act
+        skullService.UpdatePlayerSkull(aggressor);
+
+        // Assert
+        aggressor.Skull.Should().Be(Skull.White);
+        aggressor.SkullEndsAt.Should().BeCloseTo(DateTime.UtcNow.AddMinutes(15), TimeSpan.FromSeconds(10));
     }
 }
