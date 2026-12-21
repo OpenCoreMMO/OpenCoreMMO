@@ -155,4 +155,26 @@ public class ContainerWeightTests
         //assert
         backpack.Weight.Should().Be(28);
     }
+
+    [Fact]
+    public void Container_weight_drops_by_the_content_of_a_container_that_is_replaced()
+    {
+        //arrange
+        var backpack = ItemTestDataBuilder.CreateBackpack(weight: 20);
+        var bag = ItemTestDataBuilder.CreateContainer(weight: 8, id: 200);
+        var replacementBag = ItemTestDataBuilder.CreateContainer(weight: 10, id: 201);
+        var weapon = ItemTestDataBuilder.CreateWeaponItem(2, weight: 40);
+
+        bag.AddItem(weapon);
+        backpack.AddItem(bag);
+
+        //assert
+        backpack.Weight.Should().Be(68);
+
+        //act
+        backpack.ReplaceItem(bag, replacementBag);
+
+        //assert
+        backpack.Weight.Should().Be(30);
+    }
 }

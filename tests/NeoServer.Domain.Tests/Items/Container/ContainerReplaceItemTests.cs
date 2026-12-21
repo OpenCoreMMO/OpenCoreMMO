@@ -1,6 +1,7 @@
 using NeoServer.Domain.Common.Contracts.Items;
 using NeoServer.Domain.Common.Item;
 using NeoServer.Domain.Tests.Helpers;
+using NeoServer.Domain.Tests.Helpers.Player;
 
 namespace NeoServer.Domain.Tests.Items.Container;
 
@@ -170,5 +171,155 @@ public class ContainerReplaceItemTests
         updated.Should().BeFalse();
         itemOutsideContainer.ServerId.Should().Be(2);
         updates.Should().BeEmpty();
+    }
+
+    [Fact]
+    [Trait("Category", "Validation")]
+    public void Nothing_is_replaced_when_the_item_is_null()
+    {
+        // Arrange
+        var backpack = ItemTestDataBuilder.CreateBackpack();
+        var itemInContainer = ItemTestDataBuilder.CreateWeaponItem(2);
+        backpack.AddItem(itemInContainer);
+
+        // Act
+        var replaced = backpack.ReplaceItem(null, ItemTestDataBuilder.CreateWeaponItem(3));
+
+        // Assert
+        replaced.Should().BeFalse();
+        backpack.Items.Should().Equal(itemInContainer);
+    }
+
+    [Fact]
+    [Trait("Category", "Validation")]
+    public void Nothing_is_replaced_when_the_replacement_is_null()
+    {
+        // Arrange
+        var backpack = ItemTestDataBuilder.CreateBackpack();
+        var item = ItemTestDataBuilder.CreateWeaponItem(2);
+        backpack.AddItem(item);
+
+        var removedItems = new List<IItem>();
+        item.OnRemoved += (removedItem, _) => removedItems.Add(removedItem);
+
+        // Act
+        var replaced = backpack.ReplaceItem(item, null);
+
+        // Assert
+        replaced.Should().BeFalse();
+        backpack.Items.Should().Equal(item);
+        removedItems.Should().BeEmpty();
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Replacement_stack_leaves_the_container_when_it_is_used_up()
+    {
+        // Arrange
+        var backpack = ItemTestDataBuilder.CreateBackpack();
+        var item = ItemTestDataBuilder.CreateWeaponItem(2);
+        var replacementStack = ItemTestDataBuilder.CreateCumulativeItem(3, amount: 1);
+
+        backpack.AddItem(item);
+        backpack.ReplaceItem(item, replacementStack);
+
+        // Act
+        replacementStack.Reduce();
+
+        // Assert
+        backpack.Items.Should().BeEmpty();
+        backpack.SlotsUsed.Should().Be(0);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Replaced_stack_does_not_change_the_container_when_it_is_reduced()
+    {
+        // Arrange
+        var backpack = ItemTestDataBuilder.CreateBackpack();
+        var stack = ItemTestDataBuilder.CreateCumulativeItem(2, amount: 5);
+        var replacement = ItemTestDataBuilder.CreateWeaponItem(3);
+
+        backpack.AddItem(stack);
+        backpack.ReplaceItem(stack, replacement);
+
+        var updatedItems = new List<IItem>();
+        backpack.OnItemUpdated += (_, _, updatedItem, _) => updatedItems.Add(updatedItem);
+
+        // Act
+        stack.Reduce(2);
+
+        // Assert
+        updatedItems.Should().BeEmpty();
+        backpack.Items.Should().Equal(replacement);
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Replaced_container_is_detached_from_the_container()
+    {
+        // Arrange
+        var backpack = ItemTestDataBuilder.CreateBackpack();
+        var bag = ItemTestDataBuilder.CreateContainer(id: 200);
+        backpack.AddItem(bag);
+
+        // Act
+        backpack.ReplaceItem(bag, ItemTestDataBuilder.CreateContainer(id: 201));
+
+        // Assert
+        bag.Parent.Should().BeNull();
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Replacement_container_is_attached_to_the_container()
+    {
+        // Arrange
+        var backpack = ItemTestDataBuilder.CreateBackpack();
+        var item = ItemTestDataBuilder.CreateWeaponItem(2);
+        var replacementBag = ItemTestDataBuilder.CreateContainer(id: 200);
+        backpack.AddItem(item);
+
+        // Act
+        backpack.ReplaceItem(item, replacementBag);
+
+        // Assert
+        replacementBag.Parent.Should().BeSameAs(backpack);
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Replacement_takes_the_owner_of_the_container_when_it_can_be_moved()
+    {
+        // Arrange
+        var player = PlayerTestDataBuilder.Build(inventoryMap: InventoryTestDataBuilder.GenerateInventory());
+        var backpack = player.Inventory.BackpackSlot;
+        var item = ItemTestDataBuilder.CreateWeaponItem(2);
+        var replacement = ItemTestDataBuilder.CreateWeaponItem(3);
+        backpack.AddItem(item);
+
+        // Act
+        backpack.ReplaceItem(item, replacement);
+
+        // Assert
+        replacement.Owner.Should().BeSameAs(player);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Replacement_gets_no_owner_when_it_cannot_be_moved()
+    {
+        // Arrange
+        var player = PlayerTestDataBuilder.Build(inventoryMap: InventoryTestDataBuilder.GenerateInventory());
+        var backpack = player.Inventory.BackpackSlot;
+        var item = ItemTestDataBuilder.CreateWeaponItem(2);
+        var unmovableReplacement = ItemTestDataBuilder.CreateRegularItem(3);
+        backpack.AddItem(item);
+
+        // Act
+        backpack.ReplaceItem(item, unmovableReplacement);
+
+        // Assert
+        unmovableReplacement.Owner.Should().BeNull();
     }
 }
