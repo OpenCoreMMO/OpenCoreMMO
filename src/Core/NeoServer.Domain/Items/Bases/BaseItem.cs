@@ -82,7 +82,7 @@ public abstract class BaseItem : IItem
         }
     }
 
-    public void MarkAsDeleted()
+    public virtual void MarkAsDeleted()
     {
         IsDeleted = true;
         OnDeleted?.Invoke(this);

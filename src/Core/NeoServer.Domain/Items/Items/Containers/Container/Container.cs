@@ -55,6 +55,22 @@ public class Container : BaseItem, IContainer
     {
     }
 
+    /// <summary>
+    ///     A container that is deleted takes what is inside it along. The items in it, and the items in the containers
+    ///     in it, are lost with it, so no trade offering one of them and no window showing it is left open on
+    ///     something that is gone.
+    /// </summary>
+    public override void MarkAsDeleted()
+    {
+        base.MarkAsDeleted();
+
+        // What the events of the container do, like closing windows and cancelling trades, never changes what it holds.
+        for (var i = 0; i < Items.Count; i++)
+        {
+            Items[i].MarkAsDeleted();
+        }
+    }
+
     public IDictionary<ushort, uint> Map => ContainerMapBuilder.Build(this);
 
     public override void SetParent(IThing parent)

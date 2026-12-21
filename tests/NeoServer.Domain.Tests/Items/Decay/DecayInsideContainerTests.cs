@@ -513,6 +513,227 @@ public class DecayInsideContainerTests
 
     #endregion
 
+    #region Containers that expire
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Window_of_the_expired_bag_closes_when_the_bag_disappears()
+    {
+        // Arrange
+        var player = CreatePlayerWithBackpack();
+        var backpack = player.Inventory.BackpackSlot;
+        var expiredBag = CreateExpiredBag(expireTarget: 0);
+        backpack.AddItem(expiredBag);
+        player.Containers.OpenContainerAt(backpack, 0);
+        player.Containers.OpenContainerAt(expiredBag, 1);
+
+        var manager = CreateManager(CreateMap(), expiredBag);
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        player.Containers.IsOpened(1).Should().BeFalse();
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Window_of_the_expired_bag_closes_when_the_bag_is_replaced_by_an_item_of_another_group()
+    {
+        // Arrange
+        var player = CreatePlayerWithBackpack();
+        var backpack = player.Inventory.BackpackSlot;
+        var expiredBag = CreateExpiredBag(ExpireTargetId);
+        backpack.AddItem(expiredBag);
+        player.Containers.OpenContainerAt(backpack, 0);
+        player.Containers.OpenContainerAt(expiredBag, 1);
+
+        var manager = CreateManager(CreateMap(), expiredBag,
+            CreateItemTypeStoreWithExpireTarget(ItemGroup.MeleeWeapon));
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        player.Containers.IsOpened(1).Should().BeFalse();
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Windows_of_the_bags_inside_the_expired_bag_close_with_it()
+    {
+        // Arrange
+        var player = CreatePlayerWithBackpack();
+        var backpack = player.Inventory.BackpackSlot;
+        var expiredBag = CreateExpiredBag(expireTarget: 0);
+        var bagInsideExpiredBag = ItemTestDataBuilder.CreateContainer();
+        expiredBag.AddItem(bagInsideExpiredBag);
+        backpack.AddItem(expiredBag);
+        player.Containers.OpenContainerAt(backpack, 0);
+        player.Containers.OpenContainerAt(expiredBag, 1);
+        player.Containers.OpenContainerAt(bagInsideExpiredBag, 2);
+
+        var manager = CreateManager(CreateMap(), expiredBag);
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        player.Containers.IsOpened(2).Should().BeFalse();
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Items_inside_the_expired_bag_are_deleted_when_the_bag_disappears()
+    {
+        // Arrange
+        var backpack = CreatePlayerWithBackpack().Inventory.BackpackSlot;
+        var expiredBag = CreateExpiredBag(expireTarget: 0);
+        var itemInsideBag = ItemTestDataBuilder.CreateWeaponItem(BystanderItemId);
+        expiredBag.AddItem(itemInsideBag);
+        backpack.AddItem(expiredBag);
+
+        var manager = CreateManager(CreateMap(), expiredBag);
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        itemInsideBag.IsDeleted.Should().BeTrue();
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Items_inside_the_expired_bag_are_deleted_when_the_bag_is_replaced_by_an_item_of_another_group()
+    {
+        // Arrange
+        var backpack = CreatePlayerWithBackpack().Inventory.BackpackSlot;
+        var expiredBag = CreateExpiredBag(ExpireTargetId);
+        var itemInsideBag = ItemTestDataBuilder.CreateWeaponItem(BystanderItemId);
+        expiredBag.AddItem(itemInsideBag);
+        backpack.AddItem(expiredBag);
+
+        var manager = CreateManager(CreateMap(), expiredBag,
+            CreateItemTypeStoreWithExpireTarget(ItemGroup.MeleeWeapon));
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        itemInsideBag.IsDeleted.Should().BeTrue();
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Window_of_the_expired_bag_stays_open_when_the_bag_becomes_another_bag()
+    {
+        // Arrange
+        var player = CreatePlayerWithBackpack();
+        var backpack = player.Inventory.BackpackSlot;
+        var expiredBag = CreateExpiredBag(ExpireTargetId);
+        backpack.AddItem(expiredBag);
+        player.Containers.OpenContainerAt(backpack, 0);
+        player.Containers.OpenContainerAt(expiredBag, 1);
+
+        var manager = CreateManager(CreateMap(), expiredBag, CreateItemTypeStoreWithBagExpireTarget(weight: 3));
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        player.Containers.IsOpened(1).Should().BeTrue();
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Items_inside_the_expired_bag_are_not_deleted_when_the_bag_becomes_another_bag()
+    {
+        // Arrange
+        var backpack = CreatePlayerWithBackpack().Inventory.BackpackSlot;
+        var expiredBag = CreateExpiredBag(ExpireTargetId);
+        var itemInsideBag = ItemTestDataBuilder.CreateWeaponItem(BystanderItemId);
+        expiredBag.AddItem(itemInsideBag);
+        backpack.AddItem(expiredBag);
+
+        var manager = CreateManager(CreateMap(), expiredBag, CreateItemTypeStoreWithBagExpireTarget(weight: 3));
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        itemInsideBag.IsDeleted.Should().BeFalse();
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Window_of_an_expired_container_on_the_ground_closes_when_it_disappears()
+    {
+        // Arrange
+        var map = CreateMap();
+        var expiredContainer = ItemTestDataBuilder.CreateBackpack(ExpiringItemId, itemTypeAttributes:
+        [
+            (ItemTypeAttribute.Duration, 1),
+            (ItemTypeAttribute.DecayElapsed, 1),
+            (ItemTypeAttribute.ExpireTarget, 0)
+        ]);
+        ((IDynamicTile)map.GetTile(new Location(100, 100, 7))).AddItem(expiredContainer);
+
+        var player = CreatePlayerWithBackpack();
+        player.Containers.OpenContainerAt(expiredContainer, 0);
+        player.Containers.IsOpened(0).Should().BeTrue("the player stands next to the container");
+
+        var manager = CreateManager(map, expiredContainer);
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        player.Containers.IsOpened(0).Should().BeFalse();
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Item_that_was_deleted_does_not_decay_when_its_timer_ran_out()
+    {
+        // Arrange
+        var backpack = CreatePlayerWithBackpack().Inventory.BackpackSlot;
+        var expiredItem = CreateExpiredItem();
+        backpack.AddItem(expiredItem);
+        expiredItem.MarkAsDeleted();
+
+        var manager = CreateManager(CreateMap(), expiredItem);
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        backpack.Items.Should().Equal(expiredItem);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Item_inside_the_expired_bag_does_not_decay_after_the_bag_disappears()
+    {
+        // Arrange
+        var backpack = CreatePlayerWithBackpack().Inventory.BackpackSlot;
+        var expiredBag = CreateExpiredBag(expireTarget: 0);
+        var expiredItemInsideBag = CreateExpiredItem();
+        expiredBag.AddItem(expiredItemInsideBag);
+        backpack.AddItem(expiredBag);
+
+        // The bag was added first, so it is the first one to decay. Both of them have used up their duration.
+        var manager = CreateManager(CreateMap(), expiredBag);
+        manager.Add(expiredItemInsideBag);
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        expiredBag.Items.Should().Equal(expiredItemInsideBag);
+    }
+
+    #endregion
+
     #region Helpers
 
     /// <summary>

@@ -50,6 +50,15 @@ internal class PlayerContainer : IEquatable<PlayerContainer>
         MoveOpenedContainer?.Invoke(Id, container);
     }
 
+    /// <summary>
+    ///     A container that was deleted does not exist anymore, so there is nothing left to look into: the window
+    ///     closes, the same as it does when the container is out of reach.
+    /// </summary>
+    public void ContainerDeleted(IItem container)
+    {
+        Player.Containers.CloseContainer(Id);
+    }
+
     public void AttachActions(RemoveItemFromOpenedContainer removeItemAction,
         AddItemOnOpenedContainer addItemAction, UpdateItemOnOpenedContainer updateItemAction,
         MoveOpenedContainer moveOpenedContainer)
@@ -68,6 +77,7 @@ internal class PlayerContainer : IEquatable<PlayerContainer>
         Container.OnItemRemovedEvent += ItemRemovedEvent;
         Container.OnItemUpdated += ItemUpdated;
         Container.OnContainerMoved += ContainerMoved;
+        Container.OnDeleted += ContainerDeleted;
 
         eventsAttached = true;
     }
@@ -78,5 +88,6 @@ internal class PlayerContainer : IEquatable<PlayerContainer>
         Container.OnItemAdded -= ItemAdded;
         Container.OnItemUpdated -= ItemUpdated;
         Container.OnContainerMoved -= ContainerMoved;
+        Container.OnDeleted -= ContainerDeleted;
     }
 }

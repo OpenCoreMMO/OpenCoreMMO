@@ -28,6 +28,9 @@ internal static class ReplaceItemInSlotOperation
 
         item.OnItemRemoved(container.Owner);
 
+        // Another item took its place, so it is gone for good, and so is everything that was inside it.
+        item.MarkAsDeleted();
+
         if (weightChange != 0)
         {
             container.OnChildWeightUpdated(weightChange);

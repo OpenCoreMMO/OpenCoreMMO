@@ -33,7 +33,12 @@ public class DecayableItemManager : IDecayableItemManager
 
             if (!item.IsDeleted && !item.Decay.IsPaused && !item.Decay.Expired) break;
 
-            if (item.Decay.Expired) _decayService.Decay(item);
+            // An item that was deleted is gone whatever its timer says, for example the contents of a container that
+            // expired: they are deleted with it and must not keep decaying inside a container nobody can reach.
+            if (!item.IsDeleted && item.Decay.Expired)
+            {
+                _decayService.Decay(item);
+            }
 
             _items.Dequeue();
         }
