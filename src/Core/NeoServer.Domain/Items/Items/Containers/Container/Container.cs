@@ -139,6 +139,17 @@ public class Container : BaseItem, IContainer
     private readonly ContainerWeight _containerWeight;
     public override float Weight => _containerWeight.Weight;
 
+    /// <summary>
+    ///     The weight of a container is the weight of its type plus the weight of what is inside it, so the part that
+    ///     comes from the type follows the type when it changes. Whatever carries the container is told about the
+    ///     difference, whichever way the type was changed.
+    /// </summary>
+    public override void UpdateMetadata(IItemType newMetadata)
+    {
+        _containerWeight.UpdateOwnWeight(this, newMetadata.Weight);
+        base.UpdateMetadata(newMetadata);
+    }
+
     internal void OnChildWeightUpdated(float change)
     {
         _containerWeight.UpdateWeight(this, change);
@@ -259,8 +270,9 @@ public class Container : BaseItem, IContainer
         if (!result) return false;
 
         // The amount is the same, only what the item is changed, so the container carries the difference between the
-        // old and the new weight of the item and not the whole weight of the new item.
-        var weightChange = item.Weight - weightBeforeUpdate;
+        // old and the new weight of the item and not the whole weight of the new item. An item that is a container
+        // has already told this container about the difference when its own weight followed its new type.
+        var weightChange = item is Container ? 0 : item.Weight - weightBeforeUpdate;
         if (weightChange != 0)
         {
             OnChildWeightUpdated(weightChange);

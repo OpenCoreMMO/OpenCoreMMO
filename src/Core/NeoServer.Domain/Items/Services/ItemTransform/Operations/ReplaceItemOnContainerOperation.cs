@@ -19,18 +19,13 @@ internal static class ReplaceItemOnContainerOperation
         var updated = container.UpdateItem(fromItem, toItemType);
         if (updated) return Result<IItem>.Ok(fromItem);
 
-        if (toItemType is null)
-        {
-            container.RemoveItem(fromItem, fromItem.Amount);
-            fromItem.MarkAsDeleted();
-            return Result<IItem>.Ok(null);
-        }
-
-        var createdItem = itemFactory.Create(toItemType, fromItem.Location);
+        var createdItem = toItemType is null ? null : itemFactory.Create(toItemType, fromItem.Location);
 
         if (createdItem is null)
         {
+            // Nothing takes the place of the item: it expires, or the item it decays into cannot be created.
             container.RemoveItem(fromItem, fromItem.Amount);
+            fromItem.MarkAsDeleted();
             return Result<IItem>.Ok(null);
         }
 

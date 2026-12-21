@@ -99,7 +99,7 @@ public abstract class BaseItem : IItem
 
     public IItemType Metadata { get; private set; }
 
-    public void UpdateMetadata(IItemType newMetadata)
+    public virtual void UpdateMetadata(IItemType newMetadata)
     {
         Metadata = newMetadata;
         OnMetadataUpdated?.Invoke(this);

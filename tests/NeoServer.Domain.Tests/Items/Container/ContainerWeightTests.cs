@@ -177,4 +177,81 @@ public class ContainerWeightTests
         //assert
         backpack.Weight.Should().Be(30);
     }
+
+    [Fact]
+    public void Weight_of_a_container_follows_its_type_when_the_type_changes()
+    {
+        //arrange
+        var bag = ItemTestDataBuilder.CreateContainer(weight: 8, id: 200);
+        var lighterBagType = ItemTestDataBuilder.CreateContainer(weight: 3, id: 201).Metadata;
+        var weapon = ItemTestDataBuilder.CreateWeaponItem(2, weight: 40);
+
+        bag.AddItem(weapon);
+
+        //act
+        bag.UpdateMetadata(lighterBagType);
+
+        //assert
+        bag.Weight.Should().Be(43);
+    }
+
+    [Fact]
+    public void Weight_of_the_container_follows_the_difference_when_a_container_in_it_turns_into_a_lighter_container()
+    {
+        //arrange
+        var backpack = ItemTestDataBuilder.CreateBackpack(weight: 20);
+        var bag = ItemTestDataBuilder.CreateContainer(weight: 8, id: 200);
+        var lighterBagType = ItemTestDataBuilder.CreateContainer(weight: 3, id: 201).Metadata;
+        var weapon = ItemTestDataBuilder.CreateWeaponItem(2, weight: 40);
+
+        bag.AddItem(weapon);
+        backpack.AddItem(bag);
+
+        //act
+        backpack.UpdateItem(bag, lighterBagType);
+
+        //assert
+        bag.Weight.Should().Be(43);
+        backpack.Weight.Should().Be(63);
+    }
+
+    [Fact]
+    public void Weight_of_the_container_follows_the_difference_when_a_container_in_it_turns_into_a_heavier_container()
+    {
+        //arrange
+        var backpack = ItemTestDataBuilder.CreateBackpack(weight: 20);
+        var bag = ItemTestDataBuilder.CreateContainer(weight: 8, id: 200);
+        var heavierBagType = ItemTestDataBuilder.CreateContainer(weight: 12, id: 201).Metadata;
+        var weapon = ItemTestDataBuilder.CreateWeaponItem(2, weight: 40);
+
+        bag.AddItem(weapon);
+        backpack.AddItem(bag);
+
+        //act
+        backpack.UpdateItem(bag, heavierBagType);
+
+        //assert
+        bag.Weight.Should().Be(52);
+        backpack.Weight.Should().Be(72);
+    }
+
+    [Fact]
+    public void Weight_of_every_container_above_follows_the_difference_when_a_container_turns_into_a_lighter_container()
+    {
+        //arrange
+        var outerBackpack = ItemTestDataBuilder.CreateBackpack(id: 4, weight: 20);
+        var innerBackpack = ItemTestDataBuilder.CreateBackpack(id: 5, weight: 20);
+        var bag = ItemTestDataBuilder.CreateContainer(weight: 8, id: 200);
+        var lighterBagType = ItemTestDataBuilder.CreateContainer(weight: 3, id: 201).Metadata;
+
+        outerBackpack.AddItem(innerBackpack);
+        innerBackpack.AddItem(bag);
+
+        //act
+        innerBackpack.UpdateItem(bag, lighterBagType);
+
+        //assert
+        innerBackpack.Weight.Should().Be(23);
+        outerBackpack.Weight.Should().Be(43);
+    }
 }

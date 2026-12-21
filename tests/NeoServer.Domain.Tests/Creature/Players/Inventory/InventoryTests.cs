@@ -228,6 +228,29 @@ public class InventoryTests
         sut.TotalWeight.Should().Be(540);
     }
 
+    [Fact]
+    public void Inventory_weight_follows_the_difference_when_the_backpack_turns_into_a_lighter_backpack()
+    {
+        //arrange
+        var sut = InventoryTestDataBuilder.Build(PlayerTestDataBuilder.Build(capacity: 2000),
+            new Dictionary<Slot, (IItem Item, ushort Id)>());
+
+        var backpack = ItemTestDataBuilder.CreateBackpack(weight: 20);
+        var lighterBackpackType = ItemTestDataBuilder.CreateBackpack(id: 2, weight: 8).Metadata;
+
+        backpack.AddItem(ItemTestDataBuilder.CreateWeaponItem(100, weight: 40));
+        sut.AddItem(backpack, Slot.Backpack);
+
+        //assert
+        sut.TotalWeight.Should().Be(60);
+
+        //act
+        sut.UpdateItem(backpack, lighterBackpackType);
+
+        //assert
+        sut.TotalWeight.Should().Be(48);
+    }
+
     [Theory]
     [MemberData(nameof(SlotSwapItemsData))]
     public void Item_is_swapped_from_slot_on_adding_new_item_to_same_slot(Slot slot, IItem item,

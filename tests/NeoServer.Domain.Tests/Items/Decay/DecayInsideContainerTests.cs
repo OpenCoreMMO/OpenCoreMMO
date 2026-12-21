@@ -376,6 +376,48 @@ public class DecayInsideContainerTests
         player.Inventory.TotalWeight.Should().Be(weightBeforeDecay - 30);
     }
 
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Weight_of_the_backpack_follows_the_difference_when_an_expired_bag_becomes_a_lighter_bag()
+    {
+        // Arrange
+        var map = CreateMap();
+        var backpack = CreateBackpackOnTheGround(map);
+        var expiredBag = CreateExpiredBag(ExpireTargetId);
+        expiredBag.AddItem(ItemTestDataBuilder.CreateWeaponItem(BystanderItemId, weight: 40));
+        backpack.AddItem(expiredBag);
+        backpack.Weight.Should().Be(68, "the backpack weighs 20, the bag 8 and what is in the bag 40");
+
+        var manager = CreateManager(map, expiredBag, CreateItemTypeStoreWithBagExpireTarget(weight: 3));
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        expiredBag.Weight.Should().Be(43);
+        backpack.Weight.Should().Be(63);
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Player_carries_the_difference_in_weight_when_a_bag_in_the_backpack_becomes_a_lighter_bag()
+    {
+        // Arrange
+        var player = CreatePlayerWithBackpack();
+        var backpack = player.Inventory.BackpackSlot;
+        var expiredBag = CreateExpiredBag(ExpireTargetId);
+        backpack.AddItem(expiredBag);
+        var weightBeforeDecay = player.Inventory.TotalWeight;
+
+        var manager = CreateManager(CreateMap(), expiredBag, CreateItemTypeStoreWithBagExpireTarget(weight: 3));
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        player.Inventory.TotalWeight.Should().Be(weightBeforeDecay - 5);
+    }
+
     #endregion
 
     #region Players that have the container open
@@ -486,6 +528,27 @@ public class DecayInsideContainerTests
             (ItemTypeAttribute.DecayElapsed, 1),
             (ItemTypeAttribute.ExpireTarget, expireTarget)
         ]);
+    }
+
+    /// <summary>
+    ///     Creates a bag that weighs 8 and has already used up its whole duration, so it turns into the item with
+    ///     the given expire target id as soon as the decay manager is asked to decay it.
+    /// </summary>
+    private static IContainer CreateExpiredBag(ushort expireTarget)
+    {
+        return ItemTestDataBuilder.CreateContainer(weight: 8, id: ExpiringItemId, itemTypeAttributes:
+        [
+            (ItemTypeAttribute.Duration, 1),
+            (ItemTypeAttribute.DecayElapsed, 1),
+            (ItemTypeAttribute.ExpireTarget, expireTarget)
+        ]);
+    }
+
+    private static IItemTypeStore CreateItemTypeStoreWithBagExpireTarget(float weight)
+    {
+        var expireTarget = ItemTestDataBuilder.CreateContainer(weight: weight, id: ExpireTargetId);
+
+        return ItemTestDataBuilder.GetItemTypeStore(expireTarget.Metadata);
     }
 
     private static IItemTypeStore CreateItemTypeStoreWithExpireTarget(ItemGroup? group = null, float weight = 40)

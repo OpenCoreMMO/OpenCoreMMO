@@ -142,4 +142,24 @@ public class ReplaceItemOnContainerOperationTests
         result.Value.Should().BeNull();
         backpack.Items.Should().BeEmpty();
     }
+
+    [Fact]
+    [Trait("Category", "ErrorCondition")]
+    public void Operation_marks_the_item_as_deleted_when_the_new_item_cannot_be_created()
+    {
+        // Arrange
+        var backpack = ItemTestDataBuilder.CreateBackpack();
+        var item = ItemTestDataBuilder.CreateWeaponItem(ItemId);
+        var deprecatedItemType = ItemTestDataBuilder.CreateWeaponItem(NewItemId).Metadata;
+        var itemFactory = ItemFactoryTestBuilder.Build();
+
+        ((ItemType)deprecatedItemType).SetGroup((byte)ItemGroup.Deprecated);
+        backpack.AddItem(item);
+
+        // Act
+        ReplaceItemOnContainerOperation.Execute(null, itemFactory, item, deprecatedItemType);
+
+        // Assert
+        item.IsDeleted.Should().BeTrue();
+    }
 }

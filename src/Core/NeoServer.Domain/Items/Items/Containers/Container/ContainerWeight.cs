@@ -5,9 +5,15 @@ namespace NeoServer.Domain.Items.Items.Containers.Container;
 
 public class ContainerWeight
 {
+    /// <summary>
+    ///     The part of the weight that comes from the type of the container, as opposed to what is inside it.
+    /// </summary>
+    private float _ownWeight;
+
     public ContainerWeight(IContainer container)
     {
-        Weight = container.Metadata.Weight;
+        _ownWeight = container.Metadata.Weight;
+        Weight = _ownWeight;
         SubscribeToEvents(container);
     }
 
@@ -24,6 +30,20 @@ public class ContainerWeight
     {
         ChangeWeight(Weight + weightChange);
         UpdateParent(onContainer, weightChange);
+    }
+
+    /// <summary>
+    ///     Makes the weight follow the type of the container when the type changes. Only the part that comes from the
+    ///     type changes, and whatever carries the container (another container or the inventory) is told about the
+    ///     difference.
+    /// </summary>
+    internal void UpdateOwnWeight(IContainer onContainer, float ownWeight)
+    {
+        var weightChange = ownWeight - _ownWeight;
+        if (weightChange == 0) return;
+
+        _ownWeight = ownWeight;
+        UpdateWeight(onContainer, weightChange);
     }
 
     private void UpdateWeight(IContainer onContainer, byte slot, IItem item, sbyte differenceAmount)
