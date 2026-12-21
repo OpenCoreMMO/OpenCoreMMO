@@ -4,6 +4,7 @@ using NeoServer.Domain.Combat.Player;
 using NeoServer.Domain.Common;
 using NeoServer.Domain.Common.Combat.Structs;
 using NeoServer.Domain.Common.Contracts.Creatures;
+using NeoServer.Domain.Common.Contracts.DataStores;
 using NeoServer.Domain.Common.Contracts.Items;
 using NeoServer.Domain.Common.Contracts.Items.Types;
 using NeoServer.Domain.Common.Contracts.Services;
@@ -16,6 +17,7 @@ using NeoServer.Domain.Common.Services;
 using NeoServer.Domain.Creatures.Events;
 using NeoServer.Domain.Creatures.Player.Inventory;
 using NeoServer.Domain.Creatures.Services;
+using NeoServer.Domain.Items;
 using NeoServer.Domain.Items.Services;
 using NeoServer.Domain.SafeTrade;
 using NeoServer.Domain.SafeTrade.Operations;
@@ -67,18 +69,35 @@ public class TradeCancellationTests
         SafeTradeSystem.GetTradedItems(requestingPlayer).Should().NotBeEmpty("the trade is open before the item changes");
     }
 
+    // The item factory refuses to create items with a server id below 100.
+    private const ushort ExpireTargetId = 102;
+
     /// <summary>
-    ///     Creates a weapon that disappears when it decays and has already used up its whole duration,
-    ///     so the decay manager decays it as soon as it is asked to, without waiting.
+    ///     Creates a weapon that has already used up its whole duration, so the decay manager decays it as soon as it
+    ///     is asked to, without waiting. It turns into the item with the given expire target id or, when there is
+    ///     none, disappears.
     /// </summary>
-    private static IItem CreateExpiredDecayingItem()
+    private static IItem CreateExpiredDecayingItem(ushort expireTarget = 0)
     {
         return ItemTestDataBuilder.CreateWeaponItem(1, itemTypeAttributes:
         [
             (ItemTypeAttribute.Duration, 1),
             (ItemTypeAttribute.DecayElapsed, 1),
-            (ItemTypeAttribute.ExpireTarget, 0)
+            (ItemTypeAttribute.ExpireTarget, expireTarget)
         ]);
+    }
+
+    private static IItemTypeStore CreateItemTypeStoreWithExpireTarget(ItemGroup? group = null)
+    {
+        var expireTarget = ItemTestDataBuilder.CreateWeaponItem(ExpireTargetId);
+
+        // The item types of the tests have no group, so a group makes the expire target a different one.
+        if (group.HasValue)
+        {
+            ((ItemType)expireTarget.Metadata).SetGroup((byte)group.Value);
+        }
+
+        return ItemTestDataBuilder.GetItemTypeStore(expireTarget.Metadata);
     }
 
     #region Player event cancellation
@@ -1089,6 +1108,105 @@ public class TradeCancellationTests
 
         //assert
         AssertTradeIsCancelled(tradeSystem, map, player, secondPlayer, backpack);
+    }
+
+    [Fact]
+    public void Trade_is_cancelled_when_traded_item_turns_into_its_expire_target_inside_a_backpack_on_ground()
+    {
+        //arrange
+        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
+
+        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
+
+        var player = PlayerTestDataBuilder.Build(hp: 10, capacity: uint.MaxValue);
+        var secondPlayer = PlayerTestDataBuilder.Build();
+
+        var backpack = ItemTestDataBuilder.CreateBackpack();
+        var item = CreateExpiredDecayingItem(ExpireTargetId);
+        backpack.AddItem(item);
+
+        ((DynamicTile)map[100, 100, 7]).AddCreature(secondPlayer);
+        ((DynamicTile)map[101, 100, 7]).AddCreature(player);
+        ((DynamicTile)map[101, 100, 7]).AddItem(backpack);
+
+        var decayableItemManager = DecayableItemManagerTestBuilder.Build(map, CreateItemTypeStoreWithExpireTarget());
+        decayableItemManager.Add(item);
+
+        // The item is offered, not the backpack, so the trade does not watch the backpack.
+        RequestTradeAndAssertItIsOpen(tradeSystem, player, secondPlayer, item);
+
+        //act
+        decayableItemManager.DecayExpiredItems();
+
+        //assert
+        item.ServerId.Should().Be(ExpireTargetId, "the item turned into its expire target");
+        AssertTradeIsCancelled(tradeSystem, map, player, secondPlayer, item);
+    }
+
+    [Fact]
+    public void Trade_is_cancelled_when_traded_item_turns_into_its_expire_target_inside_the_inventory_backpack()
+    {
+        //arrange
+        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
+
+        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
+
+        var inventory = InventoryTestDataBuilder.GenerateInventory();
+        var player = PlayerTestDataBuilder.Build(hp: 10, capacity: uint.MaxValue, inventoryMap: inventory);
+        var secondPlayer = PlayerTestDataBuilder.Build();
+
+        var backpack = (IContainer)player.Inventory[Slot.Backpack];
+        var item = CreateExpiredDecayingItem(ExpireTargetId);
+        backpack.AddItem(item);
+
+        ((DynamicTile)map[100, 100, 7]).AddCreature(secondPlayer);
+        ((DynamicTile)map[101, 100, 7]).AddCreature(player);
+
+        var decayableItemManager = DecayableItemManagerTestBuilder.Build(map, CreateItemTypeStoreWithExpireTarget());
+        decayableItemManager.Add(item);
+
+        // The item is offered, not the backpack, so the trade does not watch the backpack.
+        RequestTradeAndAssertItIsOpen(tradeSystem, player, secondPlayer, item);
+
+        //act
+        decayableItemManager.DecayExpiredItems();
+
+        //assert
+        item.ServerId.Should().Be(ExpireTargetId, "the item turned into its expire target");
+        AssertTradeIsCancelled(tradeSystem, map, player, secondPlayer, item);
+    }
+
+    [Fact]
+    public void Trade_is_cancelled_when_traded_item_is_replaced_by_an_item_of_another_group_inside_a_backpack_on_ground()
+    {
+        //arrange
+        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
+
+        var tradeSystem = new SafeTradeSystem(new TradeItemExchanger(new ItemRemoveService(map)), map);
+
+        var player = PlayerTestDataBuilder.Build(hp: 10, capacity: uint.MaxValue);
+        var secondPlayer = PlayerTestDataBuilder.Build();
+
+        var backpack = ItemTestDataBuilder.CreateBackpack();
+        var item = CreateExpiredDecayingItem(ExpireTargetId);
+        backpack.AddItem(item);
+
+        ((DynamicTile)map[100, 100, 7]).AddCreature(secondPlayer);
+        ((DynamicTile)map[101, 100, 7]).AddCreature(player);
+        ((DynamicTile)map[101, 100, 7]).AddItem(backpack);
+
+        var decayableItemManager = DecayableItemManagerTestBuilder.Build(map,
+            CreateItemTypeStoreWithExpireTarget(ItemGroup.MeleeWeapon));
+        decayableItemManager.Add(item);
+
+        RequestTradeAndAssertItIsOpen(tradeSystem, player, secondPlayer, item);
+
+        //act
+        decayableItemManager.DecayExpiredItems();
+
+        //assert
+        backpack.Items.Should().ContainSingle().Which.Should().NotBeSameAs(item, "another item took the slot");
+        AssertTradeIsCancelled(tradeSystem, map, player, secondPlayer, item);
     }
 
     [Fact]

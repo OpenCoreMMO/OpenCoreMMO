@@ -241,6 +241,141 @@ public class DecayInsideContainerTests
         replacement.Should().NotBeSameAs(expiredItem);
     }
 
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Expired_item_keeps_its_slot_when_it_is_replaced_by_its_expire_target_of_another_group()
+    {
+        // Arrange
+        var backpack = CreatePlayerWithBackpack().Inventory.BackpackSlot;
+        var firstBystander = ItemTestDataBuilder.CreateWeaponItem(BystanderItemId);
+        var secondBystander = ItemTestDataBuilder.CreateWeaponItem(BystanderItemId);
+        var expiredItem = CreateExpiredItem(ExpireTargetId);
+
+        // Items are added at the front, so the backpack ends up with the first bystander, the expired item and the
+        // second bystander in that order.
+        backpack.AddItem(secondBystander);
+        backpack.AddItem(expiredItem);
+        backpack.AddItem(firstBystander);
+
+        var manager = CreateManager(CreateMap(), expiredItem, CreateItemTypeStoreWithExpireTarget(ItemGroup.MeleeWeapon));
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        backpack.Items.Should().HaveCount(3);
+        backpack.Items[0].Should().BeSameAs(firstBystander);
+        backpack.Items[1].ServerId.Should().Be(ExpireTargetId);
+        backpack.Items[2].Should().BeSameAs(secondBystander);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Expired_item_is_replaced_by_its_expire_target_of_another_group_when_the_container_is_full()
+    {
+        // Arrange
+        var map = CreateMap();
+        var backpack = CreateBackpackOnTheGround(map, capacity: 2);
+        var bystander = ItemTestDataBuilder.CreateWeaponItem(BystanderItemId);
+        var expiredItem = CreateExpiredItem(ExpireTargetId);
+
+        backpack.AddItem(expiredItem);
+        backpack.AddItem(bystander);
+        backpack.IsFull.Should().BeTrue("the expire target must not need a free slot");
+
+        var manager = CreateManager(map, expiredItem, CreateItemTypeStoreWithExpireTarget(ItemGroup.MeleeWeapon));
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        backpack.Items.Should().HaveCount(2);
+        backpack.Items[0].Should().BeSameAs(bystander);
+        backpack.Items[1].ServerId.Should().Be(ExpireTargetId);
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Expire_target_of_another_group_belongs_to_the_owner_of_the_container()
+    {
+        // Arrange
+        var player = CreatePlayerWithBackpack();
+        var backpack = player.Inventory.BackpackSlot;
+        var expiredItem = CreateExpiredItem(ExpireTargetId);
+        backpack.AddItem(expiredItem);
+
+        var manager = CreateManager(CreateMap(), expiredItem, CreateItemTypeStoreWithExpireTarget(ItemGroup.MeleeWeapon));
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        var replacement = backpack.Items.Should().ContainSingle().Which;
+        replacement.Owner.Should().BeSameAs(player);
+        replacement.Parent.Should().BeSameAs(backpack);
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Weight_of_the_container_follows_the_difference_when_the_expired_item_becomes_its_expire_target()
+    {
+        // Arrange
+        var map = CreateMap();
+        var backpack = CreateBackpackOnTheGround(map);
+        var expiredItem = CreateExpiredItem(ExpireTargetId);
+        backpack.AddItem(expiredItem);
+        backpack.Weight.Should().Be(60, "the backpack weighs 20 and the expired item 40");
+
+        var manager = CreateManager(map, expiredItem, CreateItemTypeStoreWithExpireTarget(weight: 10));
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        backpack.Weight.Should().Be(30);
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Weight_of_the_container_follows_the_expire_target_when_it_is_of_another_group()
+    {
+        // Arrange
+        var map = CreateMap();
+        var backpack = CreateBackpackOnTheGround(map);
+        var expiredItem = CreateExpiredItem(ExpireTargetId);
+        backpack.AddItem(expiredItem);
+        backpack.Weight.Should().Be(60, "the backpack weighs 20 and the expired item 40");
+
+        var manager = CreateManager(map, expiredItem,
+            CreateItemTypeStoreWithExpireTarget(ItemGroup.MeleeWeapon, weight: 10));
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        backpack.Weight.Should().Be(30);
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Player_carries_the_difference_in_weight_when_an_item_in_the_backpack_becomes_its_expire_target()
+    {
+        // Arrange
+        var player = CreatePlayerWithBackpack();
+        var backpack = player.Inventory.BackpackSlot;
+        var expiredItem = CreateExpiredItem(ExpireTargetId);
+        backpack.AddItem(expiredItem);
+        var weightBeforeDecay = player.Inventory.TotalWeight;
+
+        var manager = CreateManager(CreateMap(), expiredItem, CreateItemTypeStoreWithExpireTarget(weight: 10));
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        player.Inventory.TotalWeight.Should().Be(weightBeforeDecay - 30);
+    }
+
     #endregion
 
     #region Players that have the container open
@@ -299,6 +434,41 @@ public class DecayInsideContainerTests
         updates[0].Item.ServerId.Should().Be(ExpireTargetId);
     }
 
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Player_sees_the_slot_update_when_the_expired_item_is_replaced_by_its_expire_target_of_another_group()
+    {
+        // Arrange
+        var player = CreatePlayerWithBackpack();
+        var backpack = player.Inventory.BackpackSlot;
+        var bystander = ItemTestDataBuilder.CreateWeaponItem(BystanderItemId);
+        var expiredItem = CreateExpiredItem(ExpireTargetId);
+
+        // The bystander is added last, so it takes the first slot and the expired item the second one.
+        backpack.AddItem(expiredItem);
+        backpack.AddItem(bystander);
+
+        var updates = new List<(byte SlotIndex, IItem Item)>();
+        var removedSlots = new List<byte>();
+        var addedItems = new List<IItem>();
+        player.Containers.UpdateItemAction = (_, _, slotIndex, item, _) => updates.Add((slotIndex, item));
+        player.Containers.RemoveItemAction = (_, _, slotIndex, _) => removedSlots.Add(slotIndex);
+        player.Containers.AddItemAction = (_, _, item) => addedItems.Add(item);
+        player.Containers.OpenContainerAt(backpack, 0);
+
+        var manager = CreateManager(CreateMap(), expiredItem, CreateItemTypeStoreWithExpireTarget(ItemGroup.MeleeWeapon));
+
+        // Act
+        manager.DecayExpiredItems();
+
+        // Assert
+        updates.Should().ContainSingle();
+        updates[0].SlotIndex.Should().Be(1);
+        updates[0].Item.ServerId.Should().Be(ExpireTargetId);
+        removedSlots.Should().BeEmpty();
+        addedItems.Should().BeEmpty();
+    }
+
     #endregion
 
     #region Helpers
@@ -318,12 +488,15 @@ public class DecayInsideContainerTests
         ]);
     }
 
-    private static IItemTypeStore CreateItemTypeStoreWithExpireTarget(ItemGroup? group = null)
+    private static IItemTypeStore CreateItemTypeStoreWithExpireTarget(ItemGroup? group = null, float weight = 40)
     {
-        var expireTarget = ItemTestDataBuilder.CreateWeaponItem(ExpireTargetId);
+        var expireTarget = ItemTestDataBuilder.CreateWeaponItem(ExpireTargetId, weight: weight);
 
         // The item types of the tests have no group, so a group makes the expire target a different one.
-        if (group.HasValue) ((ItemType)expireTarget.Metadata).SetGroup((byte)group.Value);
+        if (group.HasValue)
+        {
+            ((ItemType)expireTarget.Metadata).SetGroup((byte)group.Value);
+        }
 
         return ItemTestDataBuilder.GetItemTypeStore(expireTarget.Metadata);
     }
@@ -333,9 +506,9 @@ public class DecayInsideContainerTests
         return MapTestDataBuilder.Build(100, 101, 100, 101, 7, 7);
     }
 
-    private static IContainer CreateBackpackOnTheGround(IMap map)
+    private static IContainer CreateBackpackOnTheGround(IMap map, byte capacity = 20)
     {
-        var backpack = ItemTestDataBuilder.CreateBackpack();
+        var backpack = ItemTestDataBuilder.CreateBackpack(itemTypeAttributes: [(ItemTypeAttribute.Capacity, capacity)]);
         var tile = (IDynamicTile)map.GetTile(new Location(100, 100, 7));
         tile.AddItem(backpack);
         return backpack;

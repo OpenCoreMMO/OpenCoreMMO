@@ -46,6 +46,7 @@ public static class TradeRequestEventHandler
 
             item.OnDeleted += ItemDeleted;
             item.OnRemoved += ItemRemoved;
+            item.OnMetadataUpdated += ItemMetadataUpdated;
 
             switch (item)
             {
@@ -84,6 +85,7 @@ public static class TradeRequestEventHandler
 
             item.OnDeleted -= ItemDeleted;
             item.OnRemoved -= ItemRemoved;
+            item.OnMetadataUpdated -= ItemMetadataUpdated;
 
             switch (item)
             {
@@ -167,6 +169,12 @@ public static class TradeRequestEventHandler
     }
 
     private static void ItemDeleted(IItem item)
+    {
+        CancelTrade(item);
+    }
+
+    // An item that turns into another item type is not what was offered anymore, even though it is the same object.
+    private static void ItemMetadataUpdated(IItem item)
     {
         CancelTrade(item);
     }

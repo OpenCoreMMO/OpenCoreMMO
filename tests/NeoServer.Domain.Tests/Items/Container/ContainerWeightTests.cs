@@ -84,4 +84,75 @@ public class ContainerWeightTests
         //assert
         backpack.Weight.Should().Be(8f);
     }
+
+    [Fact]
+    public void Container_weight_follows_the_difference_when_an_item_in_it_turns_into_a_lighter_item()
+    {
+        //arrange
+        var backpack = ItemTestDataBuilder.CreateBackpack(weight: 18);
+        var weapon = ItemTestDataBuilder.CreateWeaponItem(2, weight: 40);
+        var lighterWeaponType = ItemTestDataBuilder.CreateWeaponItem(3, weight: 10).Metadata;
+
+        backpack.AddItem(weapon);
+
+        //act
+        backpack.UpdateItem(weapon, lighterWeaponType);
+
+        //assert
+        backpack.Weight.Should().Be(28);
+    }
+
+    [Fact]
+    public void Container_weight_follows_the_difference_when_an_item_in_it_turns_into_a_heavier_item()
+    {
+        //arrange
+        var backpack = ItemTestDataBuilder.CreateBackpack(weight: 18);
+        var weapon = ItemTestDataBuilder.CreateWeaponItem(2, weight: 40);
+        var heavierWeaponType = ItemTestDataBuilder.CreateWeaponItem(3, weight: 60).Metadata;
+
+        backpack.AddItem(weapon);
+
+        //act
+        backpack.UpdateItem(weapon, heavierWeaponType);
+
+        //assert
+        backpack.Weight.Should().Be(78);
+    }
+
+    [Fact]
+    public void Weight_of_the_outer_container_follows_the_difference_when_an_item_in_an_inner_container_changes()
+    {
+        //arrange
+        var outerBackpack = ItemTestDataBuilder.CreateBackpack(id: 4, weight: 20);
+        var innerBackpack = ItemTestDataBuilder.CreateBackpack(id: 5, weight: 20);
+        var weapon = ItemTestDataBuilder.CreateWeaponItem(2, weight: 40);
+        var lighterWeaponType = ItemTestDataBuilder.CreateWeaponItem(3, weight: 10).Metadata;
+
+        outerBackpack.AddItem(innerBackpack);
+        innerBackpack.AddItem(weapon);
+
+        //act
+        innerBackpack.UpdateItem(weapon, lighterWeaponType);
+
+        //assert
+        innerBackpack.Weight.Should().Be(30);
+        outerBackpack.Weight.Should().Be(50);
+    }
+
+    [Fact]
+    public void Container_weight_follows_the_replacement_when_an_item_in_it_is_replaced()
+    {
+        //arrange
+        var backpack = ItemTestDataBuilder.CreateBackpack(weight: 18);
+        var weapon = ItemTestDataBuilder.CreateWeaponItem(2, weight: 40);
+        var lighterReplacement = ItemTestDataBuilder.CreateWeaponItem(3, weight: 10);
+
+        backpack.AddItem(weapon);
+
+        //act
+        backpack.ReplaceItem(weapon, lighterReplacement);
+
+        //assert
+        backpack.Weight.Should().Be(28);
+    }
 }

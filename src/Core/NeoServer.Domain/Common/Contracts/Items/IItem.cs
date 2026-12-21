@@ -9,6 +9,8 @@ public delegate void ItemDelete(IItem item);
 
 public delegate void ItemRemove(IItem item, IThing from);
 
+public delegate void ItemMetadataUpdate(IItem item);
+
 public interface IItem : IThing, IHasDecay
 {
     /// <summary>
@@ -114,6 +116,12 @@ public interface IItem : IThing, IHasDecay
     event ItemDelete OnDeleted;
     void SetParent(IThing parent);
     event ItemRemove OnRemoved;
+
+    /// <summary>
+    ///     Raised when the item becomes another item type while staying the same object, for example when its decay
+    ///     timer runs out and it turns into its expire target.
+    /// </summary>
+    event ItemMetadataUpdate OnMetadataUpdated;
     void OnItemRemoved(IThing from);
 
     ushort GetSubType()

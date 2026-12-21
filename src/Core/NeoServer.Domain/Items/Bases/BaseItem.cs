@@ -102,6 +102,7 @@ public abstract class BaseItem : IItem
     public void UpdateMetadata(IItemType newMetadata)
     {
         Metadata = newMetadata;
+        OnMetadataUpdated?.Invoke(this);
     }
 
     public Location Location { get; set; }
@@ -163,6 +164,7 @@ public abstract class BaseItem : IItem
 
     public event ItemDelete OnDeleted;
     public event ItemRemove OnRemoved;
+    public event ItemMetadataUpdate OnMetadataUpdated;
 
     #endregion
 }

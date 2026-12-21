@@ -250,11 +250,29 @@ public class Container : BaseItem, IContainer
 
     public bool UpdateItem(IItem item, IItemType newType)
     {
+        var slotIndex = Items.IndexOf(item);
+        if (slotIndex < 0) return false;
+
+        var weightBeforeUpdate = item.Weight;
+
         var result = ReplaceItemOperation.Replace(this, item, newType);
         if (!result) return false;
 
-        InvokeItemUpdatedEvent((byte)item.Location.ContainerSlot, (sbyte)item.Amount);
+        // The amount is the same, only what the item is changed, so the container carries the difference between the
+        // old and the new weight of the item and not the whole weight of the new item.
+        var weightChange = item.Weight - weightBeforeUpdate;
+        if (weightChange != 0)
+        {
+            OnChildWeightUpdated(weightChange);
+        }
+
+        InvokeItemUpdatedEvent((byte)slotIndex, 0);
         return true;
+    }
+
+    public bool ReplaceItem(IItem item, IItem replacement)
+    {
+        return ReplaceItemInSlotOperation.Replace(this, item, replacement);
     }
 
     #endregion

@@ -88,4 +88,11 @@ public interface IContainer : IInventoryEquipment, IHasItem
     void SubscribeToWeightChangeEvent(WeightChange weightChange);
     void UnsubscribeFromWeightChangeEvent(WeightChange weightChange);
     bool UpdateItem(IItem item, IItemType newType);
+
+    /// <summary>
+    ///     Puts <paramref name="replacement" /> in the slot <paramref name="item" /> is in, so the slot, the number of
+    ///     used slots and the order of the other items stay the same.
+    /// </summary>
+    /// <returns>false when <paramref name="item" /> is not in this container</returns>
+    bool ReplaceItem(IItem item, IItem replacement);
 }
