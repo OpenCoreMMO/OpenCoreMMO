@@ -58,7 +58,7 @@ public class PlayerSkullService(GameConfiguration gameConfiguration) : IPlayerSk
         // Calculate the ending dates for each skull type
         var backSkullEndingDate = DateTime.UtcNow.AddDays(pvpConfiguration.BlackSkullDurationDays);
         var redSkullEndingDate = DateTime.UtcNow.AddDays(pvpConfiguration.RedSkullDurationDays);
-        var whiteSkullEndingDate = DateTime.UtcNow.AddDays(pvpConfiguration.WhiteSkullDurationMinutes);
+        var whiteSkullEndingDate = DateTime.UtcNow.AddMinutes(pvpConfiguration.WhiteSkullDurationMinutes);
 
         // Check the player's unjustified kills and set their skull accordingly
         if (aggressor.NumberOfUnjustifiedKillsLastDay >= pvpConfiguration.DayKillsToBlackSkull)
