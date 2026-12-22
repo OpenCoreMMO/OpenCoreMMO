@@ -35,7 +35,7 @@ public interface ICombatActor : IWalkableCreature
     DamageRecordList ReceivedDamages { get; }
 
     int DefendUsingArmor(int attack);
-    void Heal(ushort increasing, ICreature healedBy);
+    void Heal(uint increasing, ICreature healedBy);
     CombatDamage ReduceDamage(CombatDamage damage);
     Result SetAttackTarget(ICreature target);
     int DefendUsingShield(int attack);

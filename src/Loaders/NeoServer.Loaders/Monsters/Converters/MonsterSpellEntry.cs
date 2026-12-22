@@ -45,7 +45,11 @@ public class MonsterSpellEntry
 
     public ushort MaxValue { get; private init; }
     public ShootType ShootType { get; private set; }
-    public EffectT AreaEffect { get; private set; }
+
+    /// <summary>
+    ///     None when the entry does not set one, so that a hit shows the effect of its damage type
+    /// </summary>
+    public EffectT AreaEffect { get; private set; } = EffectT.None;
 
     public static MonsterSpellEntry Read(XElement element, MonsterLoadContext context)
     {

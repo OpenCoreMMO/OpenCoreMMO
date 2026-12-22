@@ -891,7 +891,7 @@ public class Player : CombatActor, IPlayer
         EventAggregator.Invoke(new PlayerStatusChangedEvent(this));
     }
 
-    public override void Heal(ushort increasing, ICreature healedBy)
+    public override void Heal(uint increasing, ICreature healedBy)
     {
         if (Group.FlagIsEnabled(PlayerFlag.NotGainHealth)) return;
 

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <monster name="Necropharus" nameDescription="Necropharus" race="blood" experience="1050" speed="240">
 	<health now="750" max="750" />
-	<look type="209" corpse="20574" />
+	<look type="209" corpse="6080" />
 	<targetchange interval="5000" chance="8" />
 	<flags>
 		<flag summonable="0" />

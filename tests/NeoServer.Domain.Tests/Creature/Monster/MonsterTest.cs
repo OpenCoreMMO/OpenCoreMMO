@@ -1,4 +1,5 @@
-﻿using NeoServer.Domain.Tests.Helpers;
+﻿using NeoServer.Domain.Common.Location.Structs;
+using NeoServer.Domain.Tests.Helpers;
 using NeoServer.Domain.Tests.Helpers.Map;
 using NeoServer.Domain.Tests.Helpers.Player;
 using NeoServer.Domain.Tests.Helpers.Services;
@@ -78,5 +79,21 @@ public class MonsterTest
 
         //assert
         sut.HealthPoints.Should().BeLessThan(sut.MaxHealthPoints);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    [ThreadBlocking]
+    public void Monster_with_more_than_65535_health_is_reborn_with_all_of_it()
+    {
+        //arrange
+        var sut = MonsterTestDataBuilder.Build(maxHealth: 285_000);
+        sut.HealthPoints = 0;
+
+        //act
+        sut.Born(new Location(105, 105, 7));
+
+        //assert
+        sut.HealthPoints.Should().Be(285_000);
     }
 }

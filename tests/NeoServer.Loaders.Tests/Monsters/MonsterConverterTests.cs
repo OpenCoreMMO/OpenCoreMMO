@@ -85,6 +85,15 @@ public class MonsterConverterTests
         monster.Attacks.Should().ContainSingle().Which.CombatParameter.Range.Should().Be(11);
     }
 
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Monster_attack_without_an_area_effect_leaves_the_hit_to_show_its_damage_type()
+    {
+        var monster = Convert("""<attacks><attack name="fire" chance="10" min="-1" max="-2" /></attacks>""");
+
+        monster.Attacks.Should().ContainSingle().Which.CombatParameter.Effect.Should().Be(EffectT.None);
+    }
+
     [Theory]
     [Trait("Category", "HappyPath")]
     [InlineData(1, true)]

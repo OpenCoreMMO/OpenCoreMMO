@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <monster name="General Murius" nameDescription="General Murius" race="blood" experience="450" speed="240">
 	<health now="550" max="550" />
-	<look type="611" corpse="23462" />
+	<look type="611" corpse="5983" />
 	<targetchange interval="5000" chance="8" />
 	<flags>
 		<flag summonable="0" />

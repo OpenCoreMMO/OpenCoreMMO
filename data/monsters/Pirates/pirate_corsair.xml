@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <monster name="Pirate Corsair" nameDescription="a pirate corsair" race="blood" experience="350" speed="238" manacost="775" raceId="250">
 	<health now="675" max="675" />
-	<look type="98" corpse="20475" />
+	<look type="98" corpse="6080" />
 	<targetchange interval="4000" chance="15" />
 	<flags>
 		<flag summonable="0" />

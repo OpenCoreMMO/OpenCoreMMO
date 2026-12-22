@@ -323,11 +323,6 @@ public class MonsterAttackConverter(SpellListManager spellListManager)
         var parameter = attack.CombatParameter;
         if (parameter.Radius == 0 && parameter.Length == 0) return;
 
-        if (parameter.Condition is not null)
-        {
-            context.Unsupported("conditions of area attacks (they only reach the monster's target)");
-        }
-
         if (!attack.NeedTarget && entry.Range > 0)
         {
             context.Unsupported("range limits of areas that start at the monster");

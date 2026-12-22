@@ -103,6 +103,15 @@ public class ConditionDamage : BaseCondition
             interval);
     }
 
+    /// <summary>
+    ///     Keeps the time left until the next tick of the condition this one replaces. Otherwise hits that come faster
+    ///     than the tick interval would postpone the damage for as long as they keep coming.
+    /// </summary>
+    public void KeepPendingTick(ConditionDamage replaced)
+    {
+        RestoreInterval(Interval, (long)replaced._cooldown.Remaining.TotalMilliseconds);
+    }
+
     public ConditionDamageState CaptureState()
     {
         return new ConditionDamageState(

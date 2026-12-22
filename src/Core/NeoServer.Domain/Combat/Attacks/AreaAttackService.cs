@@ -66,9 +66,9 @@ public class AreaAttackService(
             if (affectedCreature is not ICombatActor target) continue;
             if (affectedCreature.Equals(aggressor)) continue;
 
-            //Attack validation for each target
-            var attackValidationResult =
-                attackValidation.Validate(new AttackInput(aggressor, target, attackInput.Parameters));
+            // The attack as it applies to this creature, used to validate it and to give it the attack's conditions
+            var targetInput = new AttackInput(aggressor, target, attackInput.Parameters);
+            var attackValidationResult = attackValidation.Validate(targetInput);
             if (attackValidationResult.Failed) continue;
 
             var unjustifiedAttack =
@@ -85,11 +85,11 @@ public class AreaAttackService(
 
                 totalDamage += damageResult.DamageList.TotalDamage;
 
-                if (damageResult.WasDamaged) conditionAttackService.Execute(attackInput);
+                if (damageResult.WasDamaged) conditionAttackService.Execute(targetInput);
             }
             else
             {
-                conditionAttackService.Execute(attackInput);
+                conditionAttackService.Execute(targetInput);
             }
         }
 

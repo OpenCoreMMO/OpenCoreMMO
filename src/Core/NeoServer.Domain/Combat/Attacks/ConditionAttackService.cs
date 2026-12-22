@@ -128,8 +128,7 @@ public class ConditionAttackService(IMonsterTypeStore monsterTypeStore) : IAttac
         if (combatParameter.MinDamage is 0 || combatParameter.MaxDamage is 0)
             return CombatResult.Fail(Result.NotPossible);
 
-        targetCreature.RemoveCondition(conditionType);
-        targetCreature.AddCondition(new ConditionDamage(aggressor, conditionType, duration,
+        ReplaceDamageCondition(targetCreature, new ConditionDamage(aggressor, conditionType, duration,
             combatParameter.MinDamage,
             combatParameter.MaxDamage));
 
@@ -146,12 +145,22 @@ public class ConditionAttackService(IMonsterTypeStore monsterTypeStore) : IAttac
 
         if (maxDamage is 0) return CombatResult.Fail(Result.NotPossible);
 
-        targetCreature.RemoveCondition(condition.Type);
-        targetCreature.AddCondition(new ConditionDamage(aggressor, condition.Type, condition.Duration,
+        ReplaceDamageCondition(targetCreature, new ConditionDamage(aggressor, condition.Type, condition.Duration,
             minDamage,
             maxDamage));
 
         return new CombatResult(0, Result.Success);
+    }
+
+    private static void ReplaceDamageCondition(ICombatActor targetCreature, ConditionDamage condition)
+    {
+        if (targetCreature.GetCondition(condition.Type) is ConditionDamage activeCondition)
+        {
+            condition.KeepPendingTick(activeCondition);
+        }
+
+        targetCreature.RemoveCondition(condition.Type);
+        targetCreature.AddCondition(condition);
     }
 
     private static void AddLightCondition(ICombatActor targetCreature, uint duration, ICondition condition)

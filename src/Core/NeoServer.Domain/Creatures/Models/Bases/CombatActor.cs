@@ -154,7 +154,7 @@ public abstract class CombatActor(ICreatureType type, IMapTool mapTool, Outfit o
 
     public void ResetHealthPoints()
     {
-        Heal((ushort)MaxHealthPoints, this);
+        Heal(MaxHealthPoints, this);
     }
 
     public virtual void GainExperience(long experience)
@@ -332,7 +332,7 @@ public abstract class CombatActor(ICreatureType type, IMapTool mapTool, Outfit o
         return Result.Success;
     }
 
-    public virtual void Heal(ushort increasing, ICreature healedBy)
+    public virtual void Heal(uint increasing, ICreature healedBy)
     {
         if (increasing <= 0) return;
 
@@ -342,7 +342,7 @@ public abstract class CombatActor(ICreatureType type, IMapTool mapTool, Outfit o
 
         HealthPoints = Math.Min(HealthPoints + increasing, MaxHealthPoints);
 
-        EventAggregator.Invoke(new CreatureHealedEvent(this, healedBy, increasing));
+        EventAggregator.Invoke(new CreatureHealedEvent(this, healedBy, (ushort)Math.Min(increasing, ushort.MaxValue)));
         EventAggregator.Invoke(new CreatureHealthChangedEvent(this, oldHealthPoints, HealthPoints));
     }
 

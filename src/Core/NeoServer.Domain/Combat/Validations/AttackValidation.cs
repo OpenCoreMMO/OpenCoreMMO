@@ -92,9 +92,10 @@ public class AttackValidation(
                     case IPlayer when monsterTarget is Summon { Master: IPlayer } &&
                                       (monsterTarget.Tile?.NoPvpZone ?? false):
                         return Result.Fail(InvalidOperation.NotPermittedInNoPvpZone);
-                    //Monster cannot attack another monster or summons monster
+                    //Monster cannot attack another monster or summons monster, unless one of the two serves a player
                     case IMonster monsterAggressor
-                        when monsterTarget is Summon { Master: IMonster }:
+                        when monsterAggressor is not Summon { Master: IPlayer } &&
+                             monsterTarget is not Summon { Master: IPlayer }:
                         return Result.Fail(InvalidOperation.YouMayNotAttackThisCreature);
                 }
 
