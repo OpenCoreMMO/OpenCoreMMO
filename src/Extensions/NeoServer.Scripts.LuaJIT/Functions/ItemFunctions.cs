@@ -786,24 +786,35 @@ public class ItemFunctions : LuaScriptInterface, IItemFunctions
 
         var subType = GetNumber(luaState, 3, -1);
 
-        if (item.ServerId == itemId && (subType == -1 || subType == item.GetSubType()))
+        // the subtype of a stack is how many it holds
+        var currentSubType = item is ICumulative ? item.Amount : item.GetSubType();
+        if (item.ServerId == itemId && (subType == -1 || subType == currentSubType))
         {
             Lua.PushBoolean(luaState, true);
             return 1;
         }
 
-        var it = _itemTypeStore.Get(itemId);
-        if (it.IsStackable()) subType = int.Min(subType, it.Count);
+        var itemType = _itemTypeStore.Get(itemId);
+        if (itemType is null)
+        {
+            Lua.PushNil(luaState);
+            return 1;
+        }
+
+        var setsCount = subType >= 0 && itemType.IsStackable();
 
         var env = GetScriptEnv();
         var uid = env.AddThing(item);
 
-        Result<IItem> result;
+        var result = Result<IItem>.Ok(item);
 
-        if (item.Owner is IPlayer player)
-            result = _itemTransformService.Transform(player, item, itemId);
-        else
-            result = _itemTransformService.Transform(item, itemId);
+        // when only the count of a stack changes, there is nothing else to turn it into
+        if (!setsCount || item.ServerId != itemId)
+        {
+            result = item.Owner is IPlayer player
+                ? _itemTransformService.Transform(player, item, itemId)
+                : _itemTransformService.Transform(item, itemId);
+        }
 
         if (result.Succeeded && result.Value != item)
         {
@@ -811,6 +822,11 @@ public class ItemFunctions : LuaScriptInterface, IItemFunctions
             env.InsertItem(uid, result.Value);
 
             UpdateLuaUserdata(luaState, 1, result.Value);
+        }
+
+        if (setsCount && result.Succeeded && result.Value is ICumulative stack)
+        {
+            _itemTransformService.ChangeAmount(stack, subType);
         }
 
         Lua.PushBoolean(luaState, true);
@@ -825,10 +841,11 @@ public class ItemFunctions : LuaScriptInterface, IItemFunctions
         {
             if (Lua.IsNumber(luaState, 2))
             {
-                var it = _itemTypeStore.Get(item.ServerId);
                 var decayTo = GetNumber<int>(luaState, 2);
-                it.Attributes.SetAttribute(ItemTypeAttribute.DecayTo, decayTo);
-                item.UpdateMetadata(it);
+                if (decayTo is >= 0 and <= ushort.MaxValue)
+                {
+                    item.Decay?.SetDecaysTo((ushort)decayTo);
+                }
             }
 
             item.Decay?.StartDecay();

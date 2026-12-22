@@ -257,6 +257,17 @@ public class Container : BaseItem, IContainer
         return true;
     }
 
+    internal void IncreaseAmount(ICumulative item, byte amount)
+    {
+        var difference = amount - item.Amount;
+        item.SetAmount(amount);
+
+        var slot = Items.IndexOf(item);
+        if (slot < 0) return;
+
+        InvokeItemUpdatedEvent((byte)slot, (sbyte)difference);
+    }
+
     #endregion
 
     #region Events

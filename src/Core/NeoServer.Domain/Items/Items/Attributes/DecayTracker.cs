@@ -13,6 +13,7 @@ public class DecayTracker(IItem item) : IDecay
 
     private uint _lastElapsed = item.Metadata.Attributes.GetAttribute<uint>(ItemTypeAttribute.DecayElapsed);
     private ulong _startedToDecayTime;
+    private (ushort ItemId, ushort DecaysTo)? _ownTarget;
 
     private bool ShowDuration =>
         !item.Metadata.Attributes.TryGetAttribute<byte>(ItemTypeAttribute.ShowDuration, out var showDuration) ||
@@ -20,7 +21,18 @@ public class DecayTracker(IItem item) : IDecay
 
     public bool StartedToDecay => _startedToDecayTime != default;
     public bool IsPaused { get; private set; } = true;
-    public ushort DecaysTo => item.Metadata.Attributes.GetAttribute<ushort>(ItemTypeAttribute.ExpireTarget);
+    public ushort DecaysTo => _ownTarget is { } ownTarget && ownTarget.ItemId == item.ServerId
+        ? ownTarget.DecaysTo
+        : item.Metadata.Attributes.GetAttribute<ushort>(ItemTypeAttribute.ExpireTarget);
+
+    /// <summary>
+    ///     Changes what this one item decays into. It applies only while the item has the id it has now, so the item it
+    ///     turns into follows its own type
+    /// </summary>
+    public void SetDecaysTo(ushort itemId)
+    {
+        _ownTarget = (item.ServerId, itemId);
+    }
 
     public uint Duration => _duration = item.Metadata.Attributes.GetAttribute<uint>(ItemTypeAttribute.Duration) == 0
         ? _duration

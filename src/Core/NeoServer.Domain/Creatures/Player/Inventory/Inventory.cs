@@ -145,6 +145,15 @@ public class Inventory : IInventory
         return true;
     }
 
+    internal void IncreaseAmount(ICumulative item, byte amount)
+    {
+        var addedWeight = item.Metadata.Weight * (amount - item.Amount);
+
+        item.SetAmount(amount);
+        TotalWeight += addedWeight;
+        OnItemAddedToSlot?.Invoke(this, item, item.Location.Slot);
+    }
+
     public Result<OperationResultList<IItem>> AddItem(IItem item, byte? position = null)
     {
         if (!item.IsPickupable) return Result<OperationResultList<IItem>>.NotPossible;
