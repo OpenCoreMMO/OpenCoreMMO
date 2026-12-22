@@ -185,7 +185,20 @@ public class Player : CombatActor, IPlayer
     public bool HasPremiumTime => PremiumDays > 0 || Group.FlagIsEnabled(PlayerFlag.IsAlwaysPremium);
     public ITown Town { get; set; }
     public IVip Vip { get; }
-    public override Outfit.Outfit Outfit { get; protected set; }
+    private readonly Outfit.Outfit _hiddenOutfit = new();
+    private Outfit.Outfit _wornOutfit;
+
+    /// <summary>
+    ///     A hidden player is shown with no outfit. What they have on is kept apart, so that temporary
+    ///     outfits and invisibility can start and end in any order.
+    /// </summary>
+    public override Outfit.Outfit Outfit
+    {
+        get => IsInvisible ? _hiddenOutfit : _wornOutfit;
+        protected set => _wornOutfit = value;
+    }
+
+    protected override Outfit.Outfit WornOutfit => _wornOutfit;
     public Vocation.Vocation Vocation { get; }
     public Group Group { get; set; }
     public PlayerChannel Channels { get; set; }
@@ -580,22 +593,11 @@ public class Player : CombatActor, IPlayer
         return base.CanSee(pos, (int)MapViewPort.MaxClientViewPortX, (int)MapViewPort.MaxClientViewPortY, 1);
     }
 
-    public override void TurnInvisible()
+    protected override void OnVisibilityChanged()
     {
-        // Saving the outfit a second time would keep the invisible one and lose the player's own.
-        if (IsInvisible) return;
-
-        SetTemporaryOutfit(0, 0, 0, 0, 0, 0);
-        base.TurnInvisible();
-    }
-
-    public override void TurnVisible()
-    {
-        // Without a saved outfit there is nothing to go back to.
-        if (!IsInvisible) return;
-
-        BackToOldOutfit();
-        base.TurnVisible();
+        // The outfit goes out first, while spectators about to lose sight of the player still have them.
+        EventAggregator.Invoke(new CreatureChangedOutfitEvent(this, Outfit));
+        base.OnVisibilityChanged();
     }
 
     public override void SetAsEnemy(ICreature creature)

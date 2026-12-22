@@ -66,6 +66,12 @@ public abstract class Creature : IEquatable<Creature>, ICreature
     public IThing Corpse { get; set; }
     public virtual BloodType BloodType => BloodType.Blood;
     public abstract Outfit Outfit { get; protected set; }
+
+    /// <summary>
+    ///     The outfit the creature has on. Outfit changes apply to it, even while it is not being shown.
+    /// </summary>
+    protected virtual Outfit WornOutfit => Outfit;
+
     public Outfit OriginalOutfit { get; set; }
     public Outfit LastOutfit { get; private set; }
     public Direction Direction { get; protected set; }
@@ -97,8 +103,8 @@ public abstract class Creature : IEquatable<Creature>, ICreature
     public virtual void ChangeOutfit(Outfit outfit)
     {
         LastOutfit = null;
-        Outfit.Change(outfit.LookType, outfit.Head, outfit.Body, outfit.Legs, outfit.Feet, outfit.Addon);
-        OriginalOutfit = Outfit.Clone();
+        WornOutfit.Change(outfit.LookType, outfit.Head, outfit.Body, outfit.Legs, outfit.Feet, outfit.Addon);
+        OriginalOutfit = WornOutfit.Clone();
 
         EventAggregator.Invoke(new CreatureChangedOutfitEvent(this, Outfit));
     }
@@ -106,8 +112,8 @@ public abstract class Creature : IEquatable<Creature>, ICreature
     public void SetTemporaryOutfit(ushort lookType, byte head, byte body, byte legs, byte feet,
         byte addon)
     {
-        LastOutfit = Outfit.Clone();
-        Outfit.Change(lookType, head, body, legs, feet, addon);
+        LastOutfit = WornOutfit.Clone();
+        WornOutfit.Change(lookType, head, body, legs, feet, addon);
         EventAggregator.Invoke(new CreatureChangedOutfitEvent(this, Outfit));
     }
 
@@ -137,6 +143,9 @@ public abstract class Creature : IEquatable<Creature>, ICreature
 
     public void BackToOldOutfit()
     {
+        // Choosing an outfit while a temporary one is on leaves nothing to go back to.
+        if (LastOutfit is null) return;
+
         Outfit = LastOutfit;
         LastOutfit = null;
         EventAggregator.Invoke(new CreatureChangedOutfitEvent(this, Outfit));

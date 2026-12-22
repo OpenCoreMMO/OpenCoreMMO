@@ -495,8 +495,8 @@ public class DynamicTile : BaseTile, IDynamicTile
 
         item.UpdateMetadata(toItemType);
 
-        ResetTileFlags();
-        SetTileFlags(fromItem);
+        ResetTileFlags(AllItems);
+        SetCacheAsExpired();
 
         EventAggregator.Invoke(new TileChangedEvent(this, fromItem,
             new OperationResultList<IItem>(Operation.Updated, fromItem, stackPosition)));
@@ -550,8 +550,7 @@ public class DynamicTile : BaseTile, IDynamicTile
         toItem.SetNewLocation(Location);
         TryGetStackPositionOfItem(toItem, out var stackPosition);
 
-        ResetTileFlags();
-        SetTileFlags(toItem);
+        ResetTileFlags(AllItems);
         SetCacheAsExpired();
 
         EventAggregator.Invoke(new TileChangedEvent(this, toItem,
@@ -583,8 +582,8 @@ public class DynamicTile : BaseTile, IDynamicTile
 
         TryGetStackPositionOfItem(toItem, out var stackPosition);
 
-        ResetTileFlags();
-        SetTileFlags(toItem);
+        ResetTileFlags(AllItems);
+        SetCacheAsExpired();
 
         EventAggregator.Invoke(new TileChangedEvent(this, toItem,
             new OperationResultList<IItem>(Operation.Updated, toItem, stackPosition)));
@@ -808,7 +807,11 @@ public class DynamicTile : BaseTile, IDynamicTile
             }
         }
 
-        if (item is IGround) ResetTileFlags();
+        // A new ground drops the flags of the old one; the other items on the tile keep theirs.
+        if (item is IGround)
+        {
+            ResetTileFlags(AllItems);
+        }
 
         SetTileFlags(item);
 

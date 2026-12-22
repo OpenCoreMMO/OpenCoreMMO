@@ -11,6 +11,7 @@ namespace NeoServer.Domain.Tests.Creature.Players;
 public class PlayerEquipmentInvisibilityTests
 {
     private const ushort OutfitLookType = 128;
+    private const ushort DisguiseLookType = 75;
 
     [Fact]
     [Trait("Category", "HappyPath")]
@@ -106,6 +107,60 @@ public class PlayerEquipmentInvisibilityTests
 
         // assert
         player.Outfit.LookType.Should().Be(OutfitLookType);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Player_keeps_the_outfit_when_a_disguise_ends_while_wearing_a_stealth_ring()
+    {
+        // arrange
+        var player = CreatePlayer();
+        var disguise = new OutfitCondition(10_000, DisguiseLookType, 0, 0, 0, 0, 0);
+        player.AddCondition(disguise);
+        player.Inventory.AddItem(CreateStealthRing(), Slot.Ring);
+
+        // act
+        player.RemoveCondition(disguise);
+        player.Inventory.RemoveItem(Slot.Ring, 1);
+
+        // assert
+        player.Outfit.LookType.Should().Be(OutfitLookType);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Player_keeps_the_outfit_when_a_disguise_starts_and_ends_while_wearing_a_stealth_ring()
+    {
+        // arrange
+        var player = CreatePlayer();
+        player.Inventory.AddItem(CreateStealthRing(), Slot.Ring);
+        var disguise = new OutfitCondition(10_000, DisguiseLookType, 0, 0, 0, 0, 0);
+        player.AddCondition(disguise);
+
+        // act
+        player.RemoveCondition(disguise);
+        player.Inventory.RemoveItem(Slot.Ring, 1);
+
+        // assert
+        player.Outfit.LookType.Should().Be(OutfitLookType);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Player_shows_the_disguise_when_removing_a_stealth_ring_before_the_disguise_ends()
+    {
+        // arrange
+        var player = CreatePlayer();
+        player.Inventory.AddItem(CreateStealthRing(), Slot.Ring);
+        player.AddCondition(new OutfitCondition(10_000, DisguiseLookType, 0, 0, 0, 0, 0));
+        var lookTypeWhileHidden = player.Outfit.LookType;
+
+        // act
+        player.Inventory.RemoveItem(Slot.Ring, 1);
+
+        // assert
+        lookTypeWhileHidden.Should().Be(0);
+        player.Outfit.LookType.Should().Be(DisguiseLookType);
     }
 
     private static IPlayer CreatePlayer()

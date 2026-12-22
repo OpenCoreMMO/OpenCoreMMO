@@ -116,6 +116,9 @@ public class CreatureMovementService(
         walkableCreature.OnMoved(fromTile, toTile, cylinder.TileSpectators);
         EventAggregator.Invoke(new CreatureMovedInTheMap(walkableCreature, cylinder));
 
+        // A step-in script may already have sent the creature on, for example by opening a pitfall under it.
+        if (creature.Location != toLocation) return true;
+
         // Handle teleports: if the destination tile has a teleport, execute it.
         if (toTile.HasTeleport(out var teleport) && teleport.HasDestination)
         {

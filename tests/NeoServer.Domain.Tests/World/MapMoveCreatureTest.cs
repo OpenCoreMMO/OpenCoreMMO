@@ -12,7 +12,9 @@ using NeoServer.Domain.Items.Items;
 using NeoServer.Domain.Tests.Helpers;
 using NeoServer.Domain.Tests.Helpers.Map;
 using NeoServer.Domain.Tests.Helpers.Player;
+using NeoServer.Domain.World.Events;
 using NeoServer.Domain.World.Map;
+using NeoServer.Domain.World.Models.Tiles;
 
 namespace NeoServer.Domain.Tests.World;
 
@@ -145,5 +147,39 @@ public class MapMoveCreatureTest
         player.Location.X.Should().Be(105);
         player.Location.Y.Should().Be(105);
         player.Location.Z.Should().Be(7);
+    }
+
+    [ThreadBlocking]
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Creature_stays_where_a_step_in_effect_sent_it_from_a_tile_that_also_changes_floor()
+    {
+        //arrange
+        var map = MapTestDataBuilder.Build(100, 105, 100, 105, 7, 8);
+        var holeLocation = new Location(101, 100, 7);
+        var farLocation = new Location(104, 104, 7);
+
+        var hole = new Ground(new ItemType().SetClientId(1), holeLocation);
+        hole.Metadata.Attributes.SetAttribute(ItemTypeAttribute.FloorChange, "down");
+        ((DynamicTile)map[holeLocation]).ReplaceGround(hole);
+
+        var player = PlayerTestDataBuilder.Build(map: map);
+        player.SetNewLocation(new Location(100, 100, 7));
+        map.PlaceCreature(player);
+
+        var creatureMovementService = new CreatureMovementService(map, new CylinderOperation(map),
+            new CreatureMovementValidation(map), new Mock<IStaticToDynamicTileService>().Object);
+
+        EventAggregatorTestHelper.SetupEventAggregator<CreatureMovedInTheMap>(_ =>
+        {
+            if (player.Location != holeLocation) return;
+            creatureMovementService.MoveCreature(player, farLocation, true, true);
+        });
+
+        //act
+        creatureMovementService.MoveCreature(player, holeLocation);
+
+        //assert
+        player.Location.Should().Be(farLocation);
     }
 }

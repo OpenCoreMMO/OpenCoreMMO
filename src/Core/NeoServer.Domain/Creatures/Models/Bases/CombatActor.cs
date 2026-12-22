@@ -351,7 +351,7 @@ public abstract class CombatActor(ICreatureType type, IMapTool mapTool, Outfit o
         if (IsInvisible) return;
 
         IsInvisible = true;
-        EventAggregator.Invoke(new CreatureChangedVisibilityEvent(this));
+        OnVisibilityChanged();
     }
 
     public override Direction GetNextStep()
@@ -365,6 +365,11 @@ public abstract class CombatActor(ICreatureType type, IMapTool mapTool, Outfit o
         if (!IsInvisible) return;
 
         IsInvisible = false;
+        OnVisibilityChanged();
+    }
+
+    protected virtual void OnVisibilityChanged()
+    {
         EventAggregator.Invoke(new CreatureChangedVisibilityEvent(this));
     }
 

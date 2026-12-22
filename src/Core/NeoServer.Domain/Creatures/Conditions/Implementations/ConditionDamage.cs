@@ -145,15 +145,21 @@ public class ConditionDamage : BaseCondition
         if (!_cooldown.Expired) return;
 
         _cooldown.Reset();
-        if (!_damageQueue.TryDequeue(out var damage))
+        if (!DealNextDamage(creature))
         {
             End();
-            return;
         }
+    }
+
+    /// <summary>Deals the next damage without waiting for the tick. Returns false when there is none left.</summary>
+    public bool DealNextDamage(ICombatActor creature)
+    {
+        if (_damageQueue is null || !_damageQueue.TryDequeue(out var damage)) return false;
 
         var cause = new DamageElement(DamageType, creature.Location);
 
         creature.TakeDamage(cause, new CombatDamage(damage, DamageType, DamageEffectParser.Parse(DamageType)));
+        return true;
     }
 
     public static ConditionDamage Restore(ConditionDamageState state)

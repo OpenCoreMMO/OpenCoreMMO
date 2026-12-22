@@ -67,7 +67,11 @@ public class StaticTile : BaseTile, IStaticTile
         foreach (var item in AllItems)
             item.SetNewLocation(location, true);
 
-        return new StaticTile(location, AllItems);
+        var clone = new StaticTile(location, AllItems);
+
+        // Zone flags come from the map, not from the items, so the items cannot rebuild them.
+        clone.Flags |= Flags;
+        return clone;
     }
 
     public override IItem GetItemByIndex(int index)

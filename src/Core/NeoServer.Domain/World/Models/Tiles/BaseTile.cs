@@ -154,6 +154,8 @@ public abstract class BaseTile : ITile
         RemoveFlag(TileFlags.ImmovableBlockSolid);
         RemoveFlag(TileFlags.BlockPath);
         RemoveFlag(TileFlags.ImmovableNoFieldBlockPath);
+        RemoveFlag(TileFlags.NoFieldBlockPath);
+        RemoveFlag(TileFlags.HasHeight);
         RemoveFlag(TileFlags.BlockProjecTile);
         RemoveFlag(TileFlags.Teleport);
         RemoveFlag(TileFlags.MagicField);

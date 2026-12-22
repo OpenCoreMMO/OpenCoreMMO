@@ -163,6 +163,25 @@ public class StaticToDynamicTileServiceTests
     }
 
     [Fact]
+    [Trait("Category", "Tile")]
+    public void Service_keeps_the_zone_flags_of_a_cloned_static_tile()
+    {
+        // Arrange
+        var location = CreateLocation();
+        var world = CreateWorld();
+        var mapTile = new StaticTile(new Coordinate(location), (uint)TileFlags.ProtectionZone);
+        world.AddTile(mapTile, location);
+
+        var service = CreateService(world: world);
+
+        // Act
+        var result = service.TransformIntoDynamicTile(mapTile.CreateClone(location));
+
+        // Assert
+        result.HasFlag(TileFlags.ProtectionZone).Should().BeTrue();
+    }
+
+    [Fact]
     [Trait("Category", "HappyPath")]
     public void Service_creates_dynamic_tile_with_same_location()
     {

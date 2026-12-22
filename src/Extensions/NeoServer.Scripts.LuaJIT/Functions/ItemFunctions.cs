@@ -733,6 +733,25 @@ public class ItemFunctions : LuaScriptInterface, IItemFunctions
             return 1;
         }
 
+        // A contained item has no tile to move from. The tile's item limit and blocking flags do not apply,
+        // otherwise emptying a container that is about to be removed would leave items behind to be lost.
+        // The parent alone is not enough: an item taken out of a container can still point at it.
+        if (item.Parent is IContainer fromContainer &&
+            fromContainer.Items.Contains(item) &&
+            toTile is IDynamicTile containerDestination)
+        {
+            fromContainer.RemoveItem(item, item.Amount);
+            containerDestination.AddItem(item);
+
+            if (item is IMovableThing movableThing)
+            {
+                movableThing.OnMoved(containerDestination);
+            }
+
+            Lua.PushBoolean(luaState, true);
+            return 1;
+        }
+
         var fromTile = _map.GetTile(item.Location);
 
         if (toTile is not IDynamicTile dynamicToTile ||

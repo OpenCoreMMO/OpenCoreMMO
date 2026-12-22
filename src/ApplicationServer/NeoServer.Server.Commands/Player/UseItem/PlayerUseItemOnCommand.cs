@@ -162,6 +162,11 @@ public class PlayerUseItemOnCommand : ICommand
     private IThing WithEditableTile(IThing target)
     {
         if (target is not IStaticTile staticTile) return target;
+
+        // The target was picked before any walking, so the map may hold an editable tile there by now.
+        var currentTile = _game.Map[staticTile.Location];
+        if (currentTile is IDynamicTile) return currentTile;
+
         if (staticTile.TopDownItemOnStack?.Metadata.DestroyTo is null or 0) return target;
 
         return _staticToDynamicTileService.TransformIntoDynamicTile(staticTile);

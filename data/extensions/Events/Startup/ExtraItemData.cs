@@ -11,6 +11,7 @@ namespace NeoServer.Extensions.Events.Startup;
 /// </summary>
 public class ExtraItemData(IItemTypeStore itemTypeStore, IVocationStore vocationStore) : IStartup
 {
+    private const ushort SnakebiteRod = 2182;
     private const ushort WandOfVortex = 2190;
     private const ushort Spear = 2389;
     private const ushort AmazonArmor = 2500;
@@ -23,6 +24,9 @@ public class ExtraItemData(IItemTypeStore itemTypeStore, IVocationStore vocation
             wandOfVortex.Attributes.SetAttribute(ItemTypeAttribute.ManaUse, 2);
         }
 
+        SetMaxHitChance(WandOfVortex, 17);
+        SetMaxHitChance(SnakebiteRod, 17);
+
         if (itemTypeStore.TryGetValue(Spear, out var spear))
         {
             spear.Attributes.SetCustomAttribute("breakChance", 3.7m);
@@ -34,6 +38,14 @@ public class ExtraItemData(IItemTypeStore itemTypeStore, IVocationStore vocation
         }
 
         SetRequiredVocations(AmazonArmor, "paladin");
+    }
+
+    /// <summary>A magic weapon hits for up to this value and for no less than half of it.</summary>
+    private void SetMaxHitChance(ushort itemTypeId, byte maxHitChance)
+    {
+        if (!itemTypeStore.TryGetValue(itemTypeId, out var itemType)) return;
+
+        itemType.Attributes.SetAttribute(ItemTypeAttribute.MaxHitChance, maxHitChance);
     }
 
     private void SetRequiredVocations(ushort itemTypeId, params string[] vocationNames)

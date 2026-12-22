@@ -34,6 +34,7 @@ public class MagicField : BaseItem
 
         var damageType = DamageType;
         var conditionType = damageType.ToCondition();
+        var activeCondition = actor.GetCondition(conditionType) as ConditionDamage;
 
         if (initialDamage > 0)
         {
@@ -46,7 +47,21 @@ public class MagicField : BaseItem
         if (damages.Length == 0) return;
 
         var interval = field.GetAttribute<uint>(ItemTypeAttribute.Ticks);
-        actor.AddCondition(new ConditionDamage(this, conditionType, interval, damages));
+        var condition = new ConditionDamage(this, conditionType, interval, damages);
+
+        if (activeCondition is not null)
+        {
+            // Stepping on fields again and again must not keep putting the damage off.
+            condition.KeepPendingTick(activeCondition);
+
+            // With no initial damage, an affected creature takes the next damage as soon as it steps in again.
+            if (initialDamage == 0)
+            {
+                condition.DealNextDamage(actor);
+            }
+        }
+
+        actor.AddCondition(condition);
     }
 
     public static bool IsApplicable(IItemType type)

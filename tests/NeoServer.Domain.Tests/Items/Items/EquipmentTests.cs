@@ -174,6 +174,42 @@ public class EquipmentTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Equipment_keeps_its_type_when_its_equipped_form_does_not_exist()
+    {
+        //arrange
+        var itemTypeStore = ItemTestDataBuilder.GetItemTypeStore();
+        var sut = ItemTestDataBuilder.CreateDefenseEquipmentItem(1,
+            itemTypeAttributes: [(ItemTypeAttribute.TransformEquipTo, 13580)],
+            itemTypeFinder: itemTypeStore.Get);
+        var metadata = sut.Metadata;
+
+        //act
+        sut.TransformOnEquip();
+
+        //assert
+        sut.Metadata.Should().BeSameAs(metadata);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Equipment_keeps_its_type_when_its_unequipped_form_does_not_exist()
+    {
+        //arrange
+        var itemTypeStore = ItemTestDataBuilder.GetItemTypeStore();
+        var sut = ItemTestDataBuilder.CreateDefenseEquipmentItem(1,
+            itemTypeAttributes: [(ItemTypeAttribute.TransformDequipTo, 13580)],
+            itemTypeFinder: itemTypeStore.Get);
+        var metadata = sut.Metadata;
+
+        //act
+        sut.TransformOnDequip();
+
+        //assert
+        sut.Metadata.Should().BeSameAs(metadata);
+    }
+
+    [Fact]
     public void TransformOnDequip_NoItemToTransformTo_DoNotTransform()
     {
         var itemTypeStore = ItemTestDataBuilder.GetItemTypeStore();

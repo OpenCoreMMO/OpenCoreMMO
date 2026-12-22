@@ -4,7 +4,9 @@ using NeoServer.Domain.Combat;
 using NeoServer.Domain.Common;
 using NeoServer.Domain.Common.Contracts.Items;
 using NeoServer.Domain.Common.Contracts.World.Tiles;
+using NeoServer.Domain.Common.Creatures;
 using NeoServer.Domain.Creatures.Conditions.Enums;
+using NeoServer.Domain.Creatures.Conditions.Implementations;
 using NeoServer.Domain.Common.Item;
 using NeoServer.Domain.Common.Location;
 using NeoServer.Domain.Common.Location.Structs;
@@ -224,6 +226,56 @@ public class MagicFieldTests
         weakMonster.HealthPoints.Should().BeLessThan(initialHealth); // Damage taken
         weakMonster.HealthPoints.Should().BeLessThan(initialHealth - 20); // Increased damage due to weakness
         weakMonster.IsDead.Should().BeTrue(); // Should die from increased damage
+    }
+
+    [Theory]
+    [InlineData(0, 90u)]
+    [InlineData(20, 60u)]
+    [Trait("Category", "EdgeCase")]
+    public void Burning_creature_is_hurt_at_once_when_stepping_on_a_field_again(int initialDamage,
+        uint expectedHealth)
+    {
+        // Arrange
+        var player = PlayerTestDataBuilder.Build(hp: 100);
+        var field = CreateFireField(initialDamage, 10, 10);
+        field.CauseDamage(player);
+
+        // Act
+        field.CauseDamage(player);
+
+        // Assert
+        player.HealthPoints.Should().Be(expectedHealth);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Stepping_on_a_field_again_does_not_put_off_the_pending_damage()
+    {
+        // Arrange
+        var player = PlayerTestDataBuilder.Build(hp: 100);
+        player.AddCondition(ConditionDamage.Restore(new ConditionDamageState(ConditionType.Burning,
+            DamageType.Fire, EffectT.None, 10_000, 100, [10, 10], 0, 0, 0)));
+
+        // Act
+        CreateFireField(0, 10, 10).CauseDamage(player);
+
+        // Assert
+        var condition = (ConditionDamage)player.GetCondition(ConditionType.Burning);
+        condition.CaptureState().RemainingCooldownMilliseconds.Should().BeLessThanOrEqualTo(100);
+    }
+
+    private static Domain.Items.Items.MagicField CreateFireField(int initialDamage, params ushort[] damages)
+    {
+        var fieldAttributes = new ItemTypeAttributeList();
+        fieldAttributes.SetAttribute(ItemTypeAttribute.Ticks, 10000);
+        fieldAttributes.SetAttribute(ItemTypeAttribute.InitialDamage, initialDamage);
+        fieldAttributes.SetAttribute(ItemTypeAttribute.Damage, values: damages);
+
+        var itemType = new ItemType();
+        itemType.SetId(1487);
+        itemType.Attributes.SetAttribute(ItemTypeAttribute.Field, "fire", fieldAttributes);
+
+        return new Domain.Items.Items.MagicField(itemType, new Location(100, 100, 7));
     }
 
     private sealed class TestItemFactory : IItemFactory

@@ -15,6 +15,9 @@ public class StaticToDynamicTileService(
     World world)
     : IStaticToDynamicTileService
 {
+    private static readonly TileFlags[] ZoneFlags =
+        [TileFlags.ProtectionZone, TileFlags.NoPvpZone, TileFlags.NoLogout, TileFlags.PvpZone];
+
     public ITile TransformIntoDynamicTile(ITile tile)
     {
         if (!tile.Location) return tile;
@@ -26,10 +29,25 @@ public class StaticToDynamicTileService(
             ? CloneItems(staticTile.AllItems, tile.Location)
             : RecreateFromClientIds(staticTile, tile.Location);
 
-        var dynamicTile = tileFactory.CreateDynamicTile(new Coordinate(tile.Location), TileFlag.None, items);
+        var dynamicTile = tileFactory.CreateDynamicTile(new Coordinate(tile.Location), ZoneFlagsOf(staticTile), items);
 
         world.ReplaceTile(dynamicTile);
         return dynamicTile;
+    }
+
+    private static TileFlag ZoneFlagsOf(IStaticTile tile)
+    {
+        var flags = TileFlags.None;
+
+        foreach (var zoneFlag in ZoneFlags)
+        {
+            if (tile.HasFlag(zoneFlag))
+            {
+                flags |= zoneFlag;
+            }
+        }
+
+        return (TileFlag)flags;
     }
 
     private IItem[] CloneItems(IItem[] originals, Location location)
