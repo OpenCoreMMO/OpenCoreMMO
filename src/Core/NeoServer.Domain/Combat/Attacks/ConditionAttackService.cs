@@ -128,8 +128,7 @@ public class ConditionAttackService(IMonsterTypeStore monsterTypeStore) : IAttac
         if (combatParameter.MinDamage is 0 || combatParameter.MaxDamage is 0)
             return CombatResult.Fail(Result.NotPossible);
 
-        targetCreature.RemoveCondition(conditionType);
-        targetCreature.AddCondition(new ConditionDamage(aggressor, conditionType, duration,
+        ReplaceDamageCondition(targetCreature, new ConditionDamage(aggressor, conditionType, duration,
             combatParameter.MinDamage,
             combatParameter.MaxDamage));
 
@@ -139,18 +138,29 @@ public class ConditionAttackService(IMonsterTypeStore monsterTypeStore) : IAttac
     private static CombatResult PerformDamageCondition(CombatParameter combatParameter, ICombatActor targetCreature,
         ICombatActor aggressor)
     {
-        var conditionType = combatParameter.Condition.Type;
-        var interval = combatParameter.Condition.Duration;
+        var condition = combatParameter.Condition;
+        var hasOwnDamage = condition.MaxDamage > 0;
+        var minDamage = hasOwnDamage ? condition.MinDamage : combatParameter.MinDamage;
+        var maxDamage = hasOwnDamage ? condition.MaxDamage : combatParameter.MaxDamage;
 
-        if (combatParameter.MinDamage is 0 || combatParameter.MaxDamage is 0)
-            return CombatResult.Fail(Result.NotPossible);
+        if (maxDamage is 0) return CombatResult.Fail(Result.NotPossible);
 
-        targetCreature.RemoveCondition(conditionType);
-        targetCreature.AddCondition(new ConditionDamage(aggressor, conditionType, interval,
-            combatParameter.MinDamage,
-            combatParameter.MaxDamage));
+        ReplaceDamageCondition(targetCreature, new ConditionDamage(aggressor, condition.Type, condition.Duration,
+            minDamage,
+            maxDamage));
 
         return new CombatResult(0, Result.Success);
+    }
+
+    private static void ReplaceDamageCondition(ICombatActor targetCreature, ConditionDamage condition)
+    {
+        if (targetCreature.GetCondition(condition.Type) is ConditionDamage activeCondition)
+        {
+            condition.KeepPendingTick(activeCondition);
+        }
+
+        targetCreature.RemoveCondition(condition.Type);
+        targetCreature.AddCondition(condition);
     }
 
     private static void AddLightCondition(ICombatActor targetCreature, uint duration, ICondition condition)
@@ -172,7 +182,11 @@ public class ConditionAttackService(IMonsterTypeStore monsterTypeStore) : IAttac
     private static void AddParalyzeCondition(CombatParameter combatParameter, ICombatActor targetCreature,
         uint duration)
     {
-        var speedReduction = (ushort)Math.Abs((int)combatParameter.Condition.Value);
+        if (targetCreature is not IWalkableCreature walkable) return;
+
+        var speedChange = (SpeedChange)combatParameter.Condition.Value;
+        var speedReduction = (ushort)Math.Clamp(-speedChange.Roll(walkable.RawSpeed), 0, ushort.MaxValue);
+
         targetCreature.AddCondition(new ParalyzeCondition(duration, speedReduction));
     }
 

@@ -1,18 +1,22 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Text.Json;
-using System.Threading.Tasks;
+using System.Xml.Linq;
 using NeoServer.Domain.Common.Contracts.Creatures;
 using NeoServer.Domain.Common.Contracts.DataStores;
-using NeoServer.Loaders.Helpers;
 using NeoServer.Server.Configurations;
 using NeoServer.Server.Helpers.Extensions;
 using Serilog;
 
 namespace NeoServer.Loaders.Monsters;
 
+/// <summary>
+///     Loads the monsters listed in monsters/monsters.xml. The name there identifies the monster and the file it
+///     points to, relative to that folder, describes it.
+/// </summary>
 public class MonsterLoader(
     IMonsterTypeStore monsterTypeStore,
+    IItemTypeStore itemTypeStore,
     ILogger logger,
     ServerConfiguration serverConfiguration,
     MonsterConverter monsterConverter)
@@ -21,40 +25,79 @@ public class MonsterLoader(
     {
         logger.Step("Loading monsters...", "{n} monsters loaded", () =>
         {
-            var monsters = GetMonsterDataListAsync().GetAwaiter().GetResult();
-
-            foreach (var monster in monsters) monsterTypeStore.AddOrUpdate(monster.Name, monster);
-
-            return [monsters.Length];
+            var count = LoadMonsters();
+            return [count];
         });
     }
 
-    private async Task<IMonsterType[]> GetMonsterDataListAsync()
+    private int LoadMonsters()
     {
-        var basePath = $"{serverConfiguration.Data}/monsters";
+        var basePath = Path.Combine(serverConfiguration.Data, "monsters");
+        var index = ReadIndex(Path.Combine(basePath, "monsters.xml"));
+        var context = new MonsterLoadContext(index.Keys, itemTypeStore);
+        var count = 0;
 
-        await using var fileStream =
-            new FileStream(Path.Combine(basePath, "monsters.json"), FileMode.Open, FileAccess.Read);
-
-        var monstersPath =
-            await JsonSerializer.DeserializeAsync<List<MonstersFile>>(fileStream, JsonSettings.Options);
-
-        var tasks = new List<Task<IMonsterType>>();
-
-        foreach (var monster in monstersPath) tasks.Add(ConvertMonsterAsync(basePath, monster.File));
-
-        return await Task.WhenAll(tasks);
-    }
-
-    private Task<IMonsterType> ConvertMonsterAsync(string basePath, string monsterFile)
-    {
-        return Task.Run(() =>
+        foreach (var (name, file) in index)
         {
-            using var fileStream = File.OpenRead(Path.Combine(basePath, monsterFile));
-            var monster = JsonSerializer.Deserialize<MonsterData>(fileStream, JsonSettings.Options);
-            return monsterConverter.Convert(monster);
-        });
+            context.CurrentMonster = name;
+
+            var monster = ReadMonster(Path.Combine(basePath, file), context);
+            if (monster is null)
+            {
+                continue;
+            }
+
+            monsterTypeStore.AddOrUpdate(name, monster);
+            count++;
+        }
+
+        context.Log(logger);
+
+        return count;
+    }
+
+    private Dictionary<string, string> ReadIndex(string path)
+    {
+        var root = XDocument.Load(path).Element("monsters") ??
+                   throw new InvalidDataException($"{path} has no <monsters> element");
+
+        var index = new Dictionary<string, string>(StringComparer.InvariantCultureIgnoreCase);
+
+        foreach (var element in root.Elements())
+        {
+            var name = element.Text("name");
+            var file = element.Text("file");
+
+            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(file))
+            {
+                logger.Warning("Monster index entry without a name or a file: {Entry}", element.ToString());
+                continue;
+            }
+
+            if (!index.TryAdd(name, file))
+            {
+                logger.Warning("Monster {Monster} is listed more than once, the first entry is used", name);
+            }
+        }
+
+        return index;
+    }
+
+    private IMonsterType ReadMonster(string path, MonsterLoadContext context)
+    {
+        try
+        {
+            var element = XDocument.Load(path).Element("monster");
+            if (element is not null) return monsterConverter.Convert(element, context);
+
+            context.Warn($"{path} has no <monster> element");
+            return null;
+        }
+        catch (Exception exception)
+        {
+            // One broken file must not keep the server from starting
+            logger.Error(exception, "Monster {Monster} could not be loaded from {Path}", context.CurrentMonster, path);
+            return null;
+        }
     }
 }
-
-public record MonstersFile(string Name, string File);

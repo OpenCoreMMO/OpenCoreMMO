@@ -2,7 +2,6 @@
 using NeoServer.Domain.Common.Contracts.Creatures;
 using NeoServer.Domain.Common.Contracts.Items;
 using NeoServer.Domain.Common.Contracts.Items.Types;
-using NeoServer.Domain.Common.Item;
 using NeoServer.Domain.Creatures.Monster.Loot;
 
 namespace NeoServer.Domain.Creatures.Events.Player;
@@ -27,17 +26,43 @@ public class PlayerOpenedContainerEventHandler(IItemFactory itemFactory) : IGame
     {
         foreach (var item in items)
         {
-            var attributes = new Dictionary<ItemTypeAttribute, IConvertible>();
+            var remainingAmount = (int)item.Amount;
 
-            if (item.Amount > 1) attributes.TryAdd(ItemTypeAttribute.Count, item.Amount);
+            do
+            {
+                var itemToDrop = itemFactory.Create(item.ItemType.ServerId, container.Location, null);
+                if (itemToDrop is null)
+                {
+                    break;
+                }
 
-            var itemToDrop = itemFactory.Create(item.ItemType.ServerId, container.Location, attributes);
+                remainingAmount -= FillStack(itemToDrop, remainingAmount);
 
-            if (itemToDrop is IContainer && item.Items?.Length == 0) continue;
+                if (itemToDrop is IContainer && item.Items?.Length == 0)
+                {
+                    continue;
+                }
 
-            if (itemToDrop is IContainer c && item.Items?.Length > 0) CreateLootItems(item.Items, c);
+                if (itemToDrop is IContainer childContainer && item.Items?.Length > 0)
+                {
+                    CreateLootItems(item.Items, childContainer);
+                }
 
-            container?.AddItem(itemToDrop);
+                container?.AddItem(itemToDrop);
+            } while (remainingAmount > 0);
         }
+    }
+
+    /// <summary>
+    ///     Puts as much of the amount as one stack holds on the item and returns how much of it was used
+    /// </summary>
+    private static int FillStack(IItem item, int amount)
+    {
+        if (item is not ICumulative cumulative) return amount;
+
+        var stackSize = (byte)Math.Clamp(amount, 1, 100);
+        cumulative.SetAmount(stackSize);
+
+        return stackSize;
     }
 }

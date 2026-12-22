@@ -1,315 +1,331 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
-using System.Text.Json;
-using NeoServer.Domain.Common;
+using System.Xml.Linq;
 using NeoServer.Domain.Common.Combat.Structs;
-using NeoServer.Domain.Common.Creatures;
-using NeoServer.Domain.Common.Effects.Parsers;
 using NeoServer.Domain.Common.Item;
 using NeoServer.Domain.Common.Parsers;
-using NeoServer.Domain.Creatures.Conditions;
 using NeoServer.Domain.Creatures.Conditions.Enums;
 using NeoServer.Domain.Creatures.Monster;
 using NeoServer.Domain.Spells;
-using NeoServer.Server.Helpers.Extensions;
 
 namespace NeoServer.Loaders.Monsters.Converters;
 
 public class MonsterAttackConverter(SpellListManager spellListManager)
 {
-    private static readonly HashSet<string> SupportedAttackNames = new(StringComparer.InvariantCultureIgnoreCase)
+    /// <summary>
+    ///     Reach of an attack aimed at the target when its file sets no range. Monsters do not see farther.
+    /// </summary>
+    private const byte UnlimitedRange = 11;
+
+    private const int DefaultBeamSpread = 3;
+
+    /// <summary>
+    ///     Conditions a melee hit can cause, by precedence: only the first one written is applied
+    /// </summary>
+    private static readonly (string Attribute, ConditionType Type, int Interval)[] MeleeConditions =
+    [
+        ("fire", ConditionType.Burning, 9000),
+        ("poison", ConditionType.Poisoned, 4000),
+        ("energy", ConditionType.Electrified, 10000),
+        ("drown", ConditionType.Drowning, 5000),
+        ("freeze", ConditionType.Freezing, 8000),
+        ("dazzle", ConditionType.Dazzled, 10000),
+        ("curse", ConditionType.Cursed, 4000)
+    ];
+
+    private static readonly Dictionary<string, (ConditionType Type, int Interval)> DamageConditions = new()
     {
-        "lifedrain",
-        "manadrain",
-        "melee",
-        "physical",
-        "energy",
-        "fire",
-        "poison",
-        "earth",
-        "ice",
-        "holy",
-        "drown",
-        "death",
-        "effect"
+        ["firecondition"] = (ConditionType.Burning, 10000),
+        ["poisoncondition"] = (ConditionType.Poisoned, 4000),
+        ["earthcondition"] = (ConditionType.Poisoned, 4000),
+        ["energycondition"] = (ConditionType.Electrified, 10000),
+        ["drowncondition"] = (ConditionType.Drowning, 5000),
+        ["freezecondition"] = (ConditionType.Freezing, 10000),
+        ["icecondition"] = (ConditionType.Freezing, 10000),
+        ["cursecondition"] = (ConditionType.Cursed, 4000),
+        ["deathcondition"] = (ConditionType.Cursed, 4000),
+        ["dazzlecondition"] = (ConditionType.Dazzled, 10000),
+        ["holycondition"] = (ConditionType.Dazzled, 10000),
+        ["physicalcondition"] = (ConditionType.Bleeding, 4000),
+        ["bleedcondition"] = (ConditionType.Bleeding, 4000)
     };
 
-    public MonsterCombatType[] Convert(MonsterData data)
+    /// <summary>
+    ///     Converts the entries under &lt;attacks&gt;
+    /// </summary>
+    /// <param name="attacks">The &lt;attacks&gt; element, if the file has one</param>
+    /// <param name="context">State of the load in progress</param>
+    /// <param name="longestRange">Longest range written for an attack other than melee</param>
+    public MonsterCombatType[] Convert(XElement attacks, MonsterLoadContext context, out byte longestRange)
     {
-        if (data.Attacks is null) return [];
+        longestRange = 0;
+        var converted = new List<MonsterCombatType>();
 
-        var attacks = new List<MonsterCombatType>();
-
-        AdjustAttackChanceValue(data.Attacks);
-
-        foreach (var attack in data.Attacks)
+        foreach (var element in attacks?.Elements() ?? [])
         {
-            attack.TryGetValue("name", out string attackName);
-            attack.TryGetValue("attack", out ushort attackValue);
-            attack.TryGetValue("skill", out int skill);
-            attack.TryGetValue("min", out decimal min);
-            attack.TryGetValue("max", out decimal max);
-            attack.TryGetValue("interval", out ushort interval);
-            attack.TryGetValue("length", out byte length);
-            attack.TryGetValue("radius", out byte radius);
-            attack.TryGetValue("target", out byte target);
-            attack.TryGetValue("range", out byte range);
-            attack.TryGetValue("spread", out byte spread);
-            attack.TryGetValue("needTarget", out byte needTarget);
-            attack.TryGetValue("duration", out int duration);
-
-            if (attack.ContainsKey("needTarget")) target = needTarget;
-
-            if (!attack.ContainsKey("target") &&
-                !attack.ContainsKey("needTarget") && radius == 0 && length == 0 && spread == 0)
-                target = 1; // Default to no target if not specified
-
-            attack.TryGetValue("attributes", out JsonElement attributesElement);
-
-            if (!attack.TryGetValue("chance", out byte chance)) chance = 100;
-
-            var attributes = new Dictionary<string, object>();
-
-            if (attributesElement.ValueKind == JsonValueKind.Array)
-                attributes = attributesElement
-                    .EnumerateArray()
-                    .Select(item =>
-                    {
-                        var property = item.EnumerateObject().First();
-                        return new KeyValuePair<string, object>(property.Name, property.Value.GetString());
-                    })
-                    .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
-
-            attributes.TryGetValue("shootEffect", out string shootEffect);
-            attributes.TryGetValue("areaEffect", out string areaEffect);
-
-            var combatAttack = new MonsterCombatType
+            var entry = MonsterSpellEntry.Read(element, context);
+            if (entry is null)
             {
-                NeedTarget = target != 0,
-                AttackChance = Math.Min(chance, (byte)100),
-                Interval = interval
-            };
-
-            combatAttack.CombatParameter = new CombatParameter
-            {
-                MaxDamage = (ushort)Math.Abs(max),
-                MinDamage = (ushort)Math.Abs(min),
-                DamageType = DamageTypeParser.Parse(attackName),
-                CooldownId = combatAttack.Id,
-                Effect = string.IsNullOrWhiteSpace(areaEffect)
-                    ? EffectParser.Parse(attackName)
-                    : EffectParser.Parse(areaEffect),
-                Range = range,
-                Spread = spread,
-                Length = length,
-                Radius = radius,
-                ShootType = ShootTypeParser.Parse(shootEffect)
-            };
-
-            if (attack.TryGetValue("damageType", out string damageTypeText))
-                combatAttack.CombatParameter.DamageType = DamageTypeParser.Parse(damageTypeText);
-
-            if (attack.TryGetValue("effect", out string effect))
-                combatAttack.CombatParameter.Effect = EffectParser.Parse(effect);
-
-            if (attackName.Equals("melee", StringComparison.InvariantCultureIgnoreCase))
-            {
-                combatAttack.CombatParameter.MinDamage = (ushort)Math.Abs(min);
-                combatAttack.CombatParameter.MaxDamage = Math.Abs(max) > 0
-                    ? (ushort)Math.Abs(max)
-                    : (ushort)Math.Ceiling(skill * (attackValue * 0.05) + attackValue * 0.5);
-
-
-                if (attack.TryGetValue("fire", out ushort value))
-                {
-                    combatAttack.CombatParameter.SetMinMaxDamage(new MinMax(value, value));
-                    combatAttack.CombatParameter.Condition =
-                        new CombatParameter.AttackCondition(ConditionType.Burning,
-                            ConditionIntervalMap.Get(ConditionType.Burning));
-                }
-
-                if (attack.TryGetValue("poison", out value))
-                {
-                    combatAttack.CombatParameter.SetMinMaxDamage(new MinMax(value, value));
-                    combatAttack.CombatParameter.Condition =
-                        new CombatParameter.AttackCondition(ConditionType.Poisoned,
-                            ConditionIntervalMap.Get(ConditionType.Poisoned));
-                }
-
-                if (attack.TryGetValue("energy", out value))
-                {
-                    combatAttack.CombatParameter.SetMinMaxDamage(new MinMax(value, value));
-                    combatAttack.CombatParameter.Condition =
-                        new CombatParameter.AttackCondition(ConditionType.Electrified,
-                            ConditionIntervalMap.Get(ConditionType.Electrified));
-                }
-
-                if (attack.TryGetValue("drown", out value))
-                {
-                    combatAttack.CombatParameter.SetMinMaxDamage(new MinMax(value, value));
-                    combatAttack.CombatParameter.Condition =
-                        new CombatParameter.AttackCondition(ConditionType.Drowning,
-                            ConditionIntervalMap.Get(ConditionType.Drowning));
-                }
-
-                if (attack.TryGetValue("freeze", out value))
-                {
-                    combatAttack.CombatParameter.SetMinMaxDamage(new MinMax(value, value));
-                    combatAttack.CombatParameter.Condition =
-                        new CombatParameter.AttackCondition(ConditionType.Freezing,
-                            ConditionIntervalMap.Get(ConditionType.Freezing));
-                }
-
-                if (attack.TryGetValue("dazzle", out value))
-                {
-                    combatAttack.CombatParameter.SetMinMaxDamage(new MinMax(value, value));
-                    combatAttack.CombatParameter.Condition =
-                        new CombatParameter.AttackCondition(ConditionType.Dazzled,
-                            ConditionIntervalMap.Get(ConditionType.Dazzled));
-                }
-
-                if (attack.TryGetValue("curse", out value))
-                {
-                    combatAttack.CombatParameter.SetMinMaxDamage(new MinMax(value, value));
-                    combatAttack.CombatParameter.Condition =
-                        new CombatParameter.AttackCondition(ConditionType.Cursed,
-                            ConditionIntervalMap.Get(ConditionType.Cursed));
-                }
-
-                if (attack.TryGetValue("bleed", out value) || attack.TryGetValue("physical", out value))
-                {
-                    combatAttack.CombatParameter.SetMinMaxDamage(new MinMax(value, value));
-                    combatAttack.CombatParameter.Condition =
-                        new CombatParameter.AttackCondition(ConditionType.Bleeding,
-                            ConditionIntervalMap.Get(ConditionType.Bleeding));
-                }
-
-                if (attack.TryGetValue("tick", out ushort tick) &&
-                    combatAttack.CombatParameter.DamageType == DamageType.Melee)
-                    combatAttack.CombatParameter.Condition.Duration = tick;
+                continue;
             }
 
-            if (attackName.Equals("lifeDrain", StringComparison.InvariantCultureIgnoreCase))
+            var attack = ConvertAttack(entry, context);
+            if (attack is null)
             {
-                combatAttack.CombatParameter.DamageType = DamageType.LifeDrain;
-                combatAttack.CombatParameter.Effect = EffectT.GlitterRed;
+                continue;
             }
 
-            if (attackName.Equals("manaDrain", StringComparison.InvariantCultureIgnoreCase))
+            converted.Add(attack);
+
+            if (!IsMelee(entry))
             {
-                combatAttack.CombatParameter.DamageType = DamageType.ManaDrain;
-                combatAttack.CombatParameter.Effect = EffectT.GlitterRed;
+                longestRange = Math.Max(longestRange, entry.Range);
             }
-
-            if (attackName == "speed")
-            {
-                attack.TryGetValue("speedchange", out short speedChange);
-
-                combatAttack.CombatParameter.Condition =
-                    new CombatParameter.AttackCondition(ConditionType.Paralyze, (uint)Math.Abs(duration))
-                    {
-                        Value = speedChange
-                    };
-
-                combatAttack.CombatParameter.DamageType = DamageType.None;
-                combatAttack.CombatParameter.Effect = EffectParser.Parse(areaEffect);
-
-                SupportedAttackNames.Add(attackName);
-            }
-
-            if (attackName.Equals("drunk", StringComparison.InvariantCultureIgnoreCase))
-            {
-                combatAttack.CombatParameter.Condition =
-                    new CombatParameter.AttackCondition(ConditionType.Drunk,
-                        (uint)Math.Abs(duration == 0 ? 10000 : duration));
-
-                SupportedAttackNames.Add(attackName);
-            }
-
-            if (attackName.Contains("field"))
-            {
-                combatAttack.CombatParameter.FieldAttack = true;
-
-                var damageType = string.IsNullOrEmpty(damageTypeText)
-                    ? attackName.Replace("field", string.Empty)
-                    : damageTypeText;
-
-                combatAttack.CombatParameter.DamageType = DamageTypeParser.Parse(damageType);
-
-                SupportedAttackNames.Add(attackName);
-            }
-
-            if (attackName.Contains("condition"))
-            {
-                var conditionType = string.IsNullOrEmpty(damageTypeText)
-                    ? attackName.Replace("condition", string.Empty)
-                    : damageTypeText;
-
-                var condition = ConditionTypeParser.Parse(conditionType);
-
-                combatAttack.CombatParameter.Condition =
-                    new CombatParameter.AttackCondition(condition,
-                        duration == 0 ? ConditionIntervalMap.Get(condition) : (uint)duration);
-
-                SupportedAttackNames.Add(attackName);
-            }
-
-            if (attackName.Equals("outfit", StringComparison.InvariantCultureIgnoreCase))
-            {
-                attack.TryGetValue("monster", out string monsterName);
-
-                combatAttack.CombatParameter.Condition =
-                    new CombatParameter.AttackCondition(ConditionType.Outfit,
-                        duration == 0 ? 5000 : (uint)duration)
-                    {
-                        Value = monsterName
-                    };
-
-                SupportedAttackNames.Add(attackName);
-            }
-
-            var spell = spellListManager.GetByName(attackName);
-            combatAttack.Spell = spell;
-
-            attacks.Add(combatAttack);
-
-            if (spell is not null) SupportedAttackNames.Add(attackName);
-
-            //if (!SupportedAttackNames.Contains(attackName))
-            //    logger.Warning("{Monster} Attack: {AttackName} is not implemented", data.Name, attackName);
         }
 
-        return attacks.ToArray();
+        // The likeliest attacks are tried first
+        return converted.OrderByDescending(attack => attack.AttackChance).ToArray();
     }
 
-    private static void AdjustAttackChanceValue(List<Dictionary<string, object>> attacks)
+    private MonsterCombatType ConvertAttack(MonsterSpellEntry entry, MonsterLoadContext context)
     {
-        (bool, int) GetChance(Dictionary<string, object> attack)
+        if (entry.IsScript)
         {
-            if (!attack.TryGetValue("chance", out string chance)) return (true, 100);
-
-            return !int.TryParse(chance, out var value) ? (false, default) : (true, value);
+            context.Unsupported("attacks and defenses run by a Lua script");
+            return null;
         }
 
-        var maxChance = 0;
-        foreach (var attack in attacks)
+        var attack = new MonsterCombatType
         {
-            var (hasChance, chance) = GetChance(attack);
-            if (!hasChance) continue;
+            AttackChance = entry.Chance,
+            Interval = entry.Interval
+        };
 
-            maxChance = chance > maxChance ? chance : maxChance;
+        attack.CombatParameter = new CombatParameter
+        {
+            CooldownId = attack.Id,
+            MinDamage = entry.MinValue,
+            MaxDamage = entry.MaxValue,
+            Range = entry.Range,
+            ShootType = entry.ShootType,
+            Effect = entry.AreaEffect
+        };
+
+        // A registered spell with the same name replaces the attack's own behavior
+        attack.Spell = spellListManager.GetByName(entry.Name);
+        if (attack.Spell is not null) return attack;
+
+        if (!TryApplyArea(entry, attack, context)) return null;
+        if (!TryApplyKind(entry, attack.CombatParameter, context)) return null;
+
+        if (IsMelee(entry)) return attack;
+
+        if (attack.NeedTarget && entry.Range == 0)
+        {
+            attack.CombatParameter.Range = UnlimitedRange;
         }
 
-        if (maxChance <= 100) return;
+        ReportAreaLimits(entry, attack, context);
 
-        foreach (var attack in attacks)
+        return attack;
+    }
+
+    private static bool IsMelee(MonsterSpellEntry entry)
+    {
+        return "melee".Equals(entry.Name, StringComparison.InvariantCultureIgnoreCase);
+    }
+
+    private static bool TryApplyArea(MonsterSpellEntry entry, MonsterCombatType attack, MonsterLoadContext context)
+    {
+        var element = entry.Element;
+
+        if (element.Attribute("ring") is not null)
         {
-            var (hasChance, chance) = GetChance(attack);
-            if (!hasChance) continue;
+            context.Unsupported("ring shaped areas");
+            return false;
+        }
 
-            attack["chance"] = Math.Round(chance * 100d / maxChance).ToString(CultureInfo.InvariantCulture);
+        var length = element.Number("length");
+        if (length > 0)
+        {
+            // Beams start at the monster and follow the direction it faces
+            var spread = element.Number("spread", DefaultBeamSpread);
+            if (spread == 1)
+            {
+                context.Unsupported("beams with spread 1 (cast as a straight line)");
+            }
+
+            attack.CombatParameter.Length = MonsterXmlReader.ToByte(length);
+            attack.CombatParameter.Spread = MonsterXmlReader.ToByte(spread);
+            attack.NeedTarget = false;
+        }
+
+        var radius = element.Number("radius");
+        if (radius > 0)
+        {
+            // Circles are centred on the target or on the monster
+            attack.CombatParameter.Radius = MonsterXmlReader.ToByte(radius);
+            attack.NeedTarget = element.IsTrue("target");
+        }
+
+        return true;
+    }
+
+    private static bool TryApplyKind(MonsterSpellEntry entry, CombatParameter parameter, MonsterLoadContext context)
+    {
+        var name = entry.Name.ToLowerInvariant();
+
+        switch (name)
+        {
+            case "melee":
+                ApplyMelee(entry, parameter);
+                return true;
+            case "physical" or "bleed" or "poison" or "earth" or "fire" or "energy" or "drown" or "ice" or "holy"
+                or "death" or "lifedrain" or "manadrain":
+                parameter.DamageType = DamageTypeParser.Parse(name);
+                return true;
+            case "firefield" or "poisonfield" or "energyfield":
+                parameter.FieldAttack = true;
+                parameter.DamageType = DamageTypeParser.Parse(name.Replace("field", string.Empty));
+                parameter.MinDamage = 0;
+                parameter.MaxDamage = 0;
+                return true;
+            case "speed":
+                return TryApplySlow(entry, parameter, context);
+            case "outfit":
+                return TryApplyOutfit(entry, parameter, context);
+            case "drunk":
+                ApplyDrunk(entry, parameter, context);
+                return true;
+            case "effect" or "strength":
+                // Deals no damage and only shows its effect
+                return true;
+            case "healing" or "invisible":
+                context.Unsupported($"{name} attacks");
+                return false;
+        }
+
+        if (DamageConditions.TryGetValue(name, out var condition))
+        {
+            ApplyDamageCondition(entry, parameter, condition, context);
+            return true;
+        }
+
+        context.Warn($"unknown attack \"{entry.Name}\"");
+        return false;
+    }
+
+    private static void ApplyMelee(MonsterSpellEntry entry, CombatParameter parameter)
+    {
+        var element = entry.Element;
+
+        parameter.DamageType = DamageType.Melee;
+        parameter.Range = 0;
+
+        if (element.TryReadNumber("attack", out var attackValue) && element.TryReadNumber("skill", out var skill))
+        {
+            var maxDamage = Math.Ceiling(skill * (attackValue * 0.05) + attackValue * 0.5);
+
+            parameter.MinDamage = 0;
+            parameter.MaxDamage = MonsterXmlReader.ToUInt16((int)maxDamage);
+        }
+
+        parameter.Condition = ReadMeleeCondition(element);
+    }
+
+    private static CombatParameter.AttackCondition ReadMeleeCondition(XElement element)
+    {
+        var tick = element.Number("tick");
+
+        foreach (var (attribute, type, interval) in MeleeConditions)
+        {
+            if (!element.TryReadNumber(attribute, out var value))
+            {
+                continue;
+            }
+
+            var damage = MonsterXmlReader.ToUInt16(Math.Abs(value));
+            if (damage == 0) return null;
+
+            return new CombatParameter.AttackCondition(type, (uint)(tick > 0 ? tick : interval))
+            {
+                MinDamage = damage,
+                MaxDamage = damage
+            };
+        }
+
+        return null;
+    }
+
+    private static bool TryApplySlow(MonsterSpellEntry entry, CombatParameter parameter, MonsterLoadContext context)
+    {
+        if (!entry.TryReadSpeedChange(context, out var speedChange)) return false;
+
+        if (speedChange.Min > 0)
+        {
+            context.Unsupported("speed attacks that haste their target");
+            return false;
+        }
+
+        parameter.Condition = new CombatParameter.AttackCondition(ConditionType.Paralyze, entry.Duration())
+        {
+            Value = speedChange
+        };
+
+        return true;
+    }
+
+    private static bool TryApplyOutfit(MonsterSpellEntry entry, CombatParameter parameter, MonsterLoadContext context)
+    {
+        if (!entry.TryReadOutfitMonster(context, out var monsterName)) return false;
+
+        parameter.Condition = new CombatParameter.AttackCondition(ConditionType.Outfit, entry.Duration())
+        {
+            Value = monsterName
+        };
+
+        return true;
+    }
+
+    private static void ApplyDrunk(MonsterSpellEntry entry, CombatParameter parameter, MonsterLoadContext context)
+    {
+        parameter.Condition = new CombatParameter.AttackCondition(ConditionType.Drunk, entry.Duration());
+
+        if (entry.Element.Attribute("drunkenness") is not null)
+        {
+            context.Unsupported("drunkenness strength");
+        }
+    }
+
+    private static void ApplyDamageCondition(MonsterSpellEntry entry, CombatParameter parameter,
+        (ConditionType Type, int Interval) condition, MonsterLoadContext context)
+    {
+        if (entry.Element.Attribute("start") is not null)
+        {
+            context.Unsupported("start damage of conditions");
+        }
+
+        if (entry.MaxValue == 0) return;
+
+        var tick = entry.Element.Number("tick");
+
+        parameter.Condition = new CombatParameter.AttackCondition(condition.Type,
+            (uint)(tick > 0 ? tick : condition.Interval))
+        {
+            MinDamage = entry.MinValue,
+            MaxDamage = entry.MaxValue
+        };
+    }
+
+    private static void ReportAreaLimits(MonsterSpellEntry entry, MonsterCombatType attack, MonsterLoadContext context)
+    {
+        var parameter = attack.CombatParameter;
+        if (parameter.Radius == 0 && parameter.Length == 0) return;
+
+        if (!attack.NeedTarget && entry.Range > 0)
+        {
+            context.Unsupported("range limits of areas that start at the monster");
         }
     }
 }

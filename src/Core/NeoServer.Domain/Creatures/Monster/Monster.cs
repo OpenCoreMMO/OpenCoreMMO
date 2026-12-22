@@ -29,7 +29,10 @@ public class Monster : WalkableMonster, IMonster
 {
     // TODO: Organize the variables and properties
     private readonly MonsterSpawnArea _spawnArea;
-    private Dictionary<string, byte> _aliveSummons;
+
+    // Each living summon with the name it was summoned by, which can differ from the name in its own file
+    private Dictionary<IMonster, string> _aliveSummons;
+
     private MonsterState _state;
 
     public Monster(IMonsterType type, IMapTool mapTool, ISpawnPoint spawn, MonsterSpawnArea spawnArea = null)
@@ -427,7 +430,7 @@ public class Monster : WalkableMonster, IMonster
     public void CreateSummon(ISummonService summonService)
     {
         if (IsDead) return;
-        if ((_aliveSummons?.Count ?? 0) >= Metadata.MaxSummons) return;
+        if (HasReachedSummonLimit) return;
 
         foreach (var summon in Metadata.Summons)
         {
@@ -436,22 +439,36 @@ public class Monster : WalkableMonster, IMonster
             if (summon.Chance < GameRandom.Random.Next(0, maxValue: 100))
                 continue;
 
-            byte count = 0;
-            var foundAliveSummon = _aliveSummons != null && _aliveSummons.TryGetValue(summon.Name, out count);
-
-            if (foundAliveSummon && count >= summon.Max) continue;
+            if (CountAliveSummons(summon.Name) >= summon.Max) continue;
 
             var createdSummon = summonService.SpamSummon(this, summon.Name);
             if (createdSummon is null) continue;
 
             Cooldowns.Start(summon);
 
-            _aliveSummons ??= new Dictionary<string, byte>();
+            _aliveSummons ??= new Dictionary<IMonster, string>();
+            _aliveSummons.TryAdd(createdSummon, summon.Name);
 
-            if (foundAliveSummon) _aliveSummons[summon.Name] = (byte)(count + 1);
-            else
-                _aliveSummons.TryAdd(summon.Name, 1);
+            if (HasReachedSummonLimit) return;
         }
+    }
+
+    private bool HasReachedSummonLimit => (_aliveSummons?.Count ?? 0) >= Metadata.MaxSummons;
+
+    private int CountAliveSummons(string summonName)
+    {
+        if (_aliveSummons is null) return 0;
+
+        var count = 0;
+        foreach (var aliveSummonName in _aliveSummons.Values)
+        {
+            if (aliveSummonName == summonName)
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     public void PostAttack(MonsterCombatType type)
@@ -647,15 +664,8 @@ public class Monster : WalkableMonster, IMonster
     public override void OnSummonDie(Summon.Summon summon)
     {
         if (summon is null) return;
-        if (_aliveSummons is null || !_aliveSummons.TryGetValue(summon.Name, out var count)) return;
 
-        if (count == 1)
-        {
-            _aliveSummons.Remove(summon.Name);
-            return;
-        }
-
-        _aliveSummons[summon.Name] = (byte)(count - 1);
+        _aliveSummons?.Remove(summon);
     }
 
     public override bool IsHostileTo(ICombatActor enemy)

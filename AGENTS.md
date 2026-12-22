@@ -111,7 +111,7 @@ src/
 The `data/` directory holds game content loaded at runtime:
 
 - `items/` — Item definitions (OTB format)
-- `monsters/` — Monster type definitions (JSON)
+- `monsters/` — Monster type definitions (XML): `monsters.xml` lists each monster and its file, kept in one folder per category (`monsters/<category>/<monster>.xml`)
 - `npcs/` — NPC definitions and behaviors
 - `spells/` — Spell definitions
 - `scripts/` — Lua gameplay scripts (Revscript format)

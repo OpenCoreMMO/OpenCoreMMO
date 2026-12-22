@@ -11,11 +11,14 @@ public static class ShootTypeParser
             "arrow" => ShootType.Arrow,
             "bolt" => ShootType.Bolt,
             "burstarrow" => ShootType.BurstArrow,
+            "cake" => ShootType.Cake,
             "death" => ShootType.Death,
             "earth" => ShootType.Earth,
             "eartharrow" => ShootType.EarthArrow,
             "enchantedspear" => ShootType.EnchantedSpear,
             "energy" => ShootType.Energy,
+            "energyball" => ShootType.EnergyBall,
+            "etherealspear" => ShootType.EtherealSpear,
             "explosion" => ShootType.Explosion,
             "fire" => ShootType.Fire,
             "flammingarrow" => ShootType.FlammingArrow,
@@ -44,6 +47,9 @@ public static class ShootTypeParser
             "sniperarrow" => ShootType.SniperArrow,
             "throwingknife" => ShootType.ThrowingKnife,
             "throwingstar" => ShootType.ThrowingStar,
+            "whirlwindaxe" => ShootType.WhirlwindAxe,
+            "whirlwindclub" => ShootType.WhirlwindClub,
+            "whirlwindsword" => ShootType.WhirlwindSword,
             _ => ShootType.None
         };
     }

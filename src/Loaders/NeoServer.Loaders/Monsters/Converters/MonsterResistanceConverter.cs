@@ -1,51 +1,65 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Xml.Linq;
 using NeoServer.Domain.Common.Item;
 
 namespace NeoServer.Loaders.Monsters.Converters;
 
 public static class MonsterResistanceConverter
 {
-    public static IDictionary<DamageType, sbyte> Convert(MonsterData data)
+    private static readonly (string Attribute, DamageType Type)[] ElementAttributes =
+    [
+        ("physicalPercent", DamageType.Physical),
+        ("icePercent", DamageType.Ice),
+        ("poisonPercent", DamageType.Earth),
+        ("earthPercent", DamageType.Earth),
+        ("firePercent", DamageType.Fire),
+        ("energyPercent", DamageType.Energy),
+        ("holyPercent", DamageType.Holy),
+        ("deathPercent", DamageType.Death),
+        ("drownPercent", DamageType.Drown),
+        ("lifedrainPercent", DamageType.LifeDrain),
+        ("manadrainPercent", DamageType.ManaDrain)
+    ];
+
+    /// <summary>
+    ///     Converts the entries under &lt;elements&gt;. A positive percent reduces the damage taken.
+    /// </summary>
+    public static ImmutableDictionary<DamageType, sbyte> Convert(XElement elements, MonsterLoadContext context)
     {
-        if (data.Elements is null) return new Dictionary<DamageType, sbyte>(0);
+        var resistances = new Dictionary<DamageType, sbyte>();
 
-        var immunities = new Dictionary<DamageType, sbyte>(data.Elements.Count);
-
-        foreach (var element in data.Elements)
+        foreach (var element in elements?.Elements() ?? [])
         {
-            var immunity = element.Key.ToLowerInvariant() switch
-            {
-                var key when key.Contains("energy") => DamageType.Energy,
-                var key when key.Contains("energypercentage") => DamageType.Energy,
-                var key when key.Contains("holy") => DamageType.Holy,
-                var key when key.Contains("holypercentage") => DamageType.Holy,
-                var key when key.Contains("earth") => DamageType.Earth,
-                var key when key.Contains("earthpercentage") => DamageType.Earth,
-                var key when key.Contains("death") => DamageType.Death,
-                var key when key.Contains("deathpercentage") => DamageType.Death,
-                var key when key.Contains("fire") => DamageType.Fire,
-                var key when key.Contains("firepercent") => DamageType.Fire,
-                var key when key.Contains("ice") => DamageType.Ice,
-                var key when key.Contains("icepercent") => DamageType.Ice,
-                var key when key.Contains("drown") => DamageType.Drown,
-                var key when key.Contains("drownpercent") => DamageType.Drown,
-                var key when key.Contains("lifedrain") => DamageType.LifeDrain,
-                var key when key.Contains("lifedrainpercent") => DamageType.LifeDrain,
-                var key when key.Contains("manadrain") => DamageType.ManaDrain,
-                var key when key.Contains("manadrainpercent") => DamageType.ManaDrain,
-                var key when key.Contains("physical") => DamageType.Physical,
-                var key when key.Contains("physicalpercent") => DamageType.Physical,
-                _ => DamageType.None
-            };
-
-            if (immunity == DamageType.None) Console.WriteLine($"{element.Key} not handled for monster {data.Name}");
-
-            immunity = immunity == DamageType.None ? DamageType.Melee : immunity;
-
-            immunities.TryAdd(immunity, element.Value);
+            ReadResistance(element, resistances, context);
         }
 
-        return immunities;
+        return resistances.ToImmutableDictionary();
+    }
+
+    private static void ReadResistance(XElement element, Dictionary<DamageType, sbyte> resistances,
+        MonsterLoadContext context)
+    {
+        foreach (var (attribute, type) in ElementAttributes)
+        {
+            if (!element.TryReadNumber(attribute, out var percent))
+            {
+                continue;
+            }
+
+            var resistance = (sbyte)Math.Clamp(percent, sbyte.MinValue, sbyte.MaxValue);
+            resistances[type] = resistance;
+
+            // Melee hits are physical damage too
+            if (type == DamageType.Physical)
+            {
+                resistances[DamageType.Melee] = resistance;
+            }
+
+            return;
+        }
+
+        context.Warn("unknown element percent");
     }
 }
