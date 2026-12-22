@@ -10,6 +10,7 @@ public class DecayableItemManager : IDecayableItemManager
 {
     private readonly IDecayService _decayService;
     private readonly PriorityQueue<IItem, DateTime> _items;
+    private readonly HashSet<IItem> _queuedItems = [];
 
     public DecayableItemManager(IDecayService decayService)
     {
@@ -20,6 +21,13 @@ public class DecayableItemManager : IDecayableItemManager
     public void Add(IItem item)
     {
         if (item.Decay is null) return;
+
+        // One entry per item: starting again, for example when a ring is put back on, replaces the old expiry time.
+        // The set spares new items, such as corpses, the linear search for an entry they don't have.
+        if (!_queuedItems.Add(item))
+        {
+            _items.Remove(item, out _, out _);
+        }
 
         var expiresAt = DateTime.UtcNow.AddSeconds(item.Decay.Remaining);
         _items.Enqueue(item, expiresAt);
@@ -33,9 +41,11 @@ public class DecayableItemManager : IDecayableItemManager
 
             if (!item.IsDeleted && !item.Decay.IsPaused && !item.Decay.Expired) break;
 
-            if (item.Decay.Expired) _decayService.Decay(item);
-
+            // Dequeue before decaying, because the next stage of the item queues it again.
             _items.Dequeue();
+            _queuedItems.Remove(item);
+
+            if (item.Decay.Expired) _decayService.Decay(item);
         }
     }
 }

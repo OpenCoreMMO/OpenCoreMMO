@@ -1,4 +1,5 @@
-﻿using NeoServer.Domain.Common.Contracts.Creatures;
+﻿using NeoServer.Domain.Common;
+using NeoServer.Domain.Common.Contracts.Creatures;
 using NeoServer.Domain.Common.Contracts.Items;
 using NeoServer.Domain.Common.Results;
 
@@ -10,10 +11,14 @@ internal static class ReplaceItemOnInventoryOperation
     {
         if (fromItem.Owner is not IPlayer player) return Result<IItem>.NotApplicable;
 
+        // An item that left the inventory can still point at its old slot, where another item may be by now.
+        var slot = fromItem.Location.Slot;
+        if (player.Inventory[slot] != fromItem) return Result<IItem>.Fail(InvalidOperation.Impossible);
+
         var updated = player.Inventory.UpdateItem(fromItem, toItemType);
         if (updated) return Result<IItem>.Ok(fromItem);
 
-        var result = player.Inventory.RemoveItem(fromItem.Metadata.BodyPosition, fromItem.Amount);
+        var result = player.Inventory.RemoveItem(slot, fromItem.Amount);
         if (result.Failed) return Result<IItem>.Fail(result.Error);
 
         if (toItemType is null) return Result<IItem>.Ok(null);
@@ -22,7 +27,7 @@ internal static class ReplaceItemOnInventoryOperation
 
         if (createdItem is null) return Result<IItem>.Ok(null);
 
-        var addItemResult = player.Inventory.AddItem(createdItem, fromItem.Metadata.BodyPosition);
+        var addItemResult = player.Inventory.AddItem(createdItem, slot);
 
         return addItemResult.Succeeded ? Result<IItem>.Ok(createdItem) : Result<IItem>.Fail(addItemResult.Error);
     }
