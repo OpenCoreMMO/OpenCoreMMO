@@ -145,7 +145,7 @@ public sealed class ItemTypeAttributeList : BaseAttributeList<ItemTypeAttribute>
     public ushort GetDestructionItem()
     {
         if (_defaultAttributes?.ContainsKey(ItemTypeAttribute.DestroyTo) ?? false)
-            return GetAttribute<ushort>(ItemTypeAttribute.DestroyTarget);
+            return GetAttribute<ushort>(ItemTypeAttribute.DestroyTo);
 
         return 0;
     }

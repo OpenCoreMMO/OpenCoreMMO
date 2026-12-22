@@ -29,6 +29,7 @@ public class PlayerUseItemOnCommand : ICommand
     private readonly IPlayerUseService _playerUseService;
     private readonly IScriptManager _scriptManager;
     private readonly SpellService _spellService;
+    private readonly IStaticToDynamicTileService _staticToDynamicTileService;
     private readonly IWalkToMechanism _walkToMechanism;
 
     public PlayerUseItemOnCommand(
@@ -41,6 +42,7 @@ public class PlayerUseItemOnCommand : ICommand
         GameConfiguration gameConfiguration,
         ItemUseValidation itemUseValidation,
         IItemMovementService itemMovementService,
+        IStaticToDynamicTileService staticToDynamicTileService,
         ILogger logger)
     {
         _game = game;
@@ -52,6 +54,7 @@ public class PlayerUseItemOnCommand : ICommand
         _gameConfiguration = gameConfiguration;
         _itemUseValidation = itemUseValidation;
         _itemMovementService = itemMovementService;
+        _staticToDynamicTileService = staticToDynamicTileService;
         _logger = logger;
     }
 
@@ -142,7 +145,7 @@ public class PlayerUseItemOnCommand : ICommand
             if (_scriptManager.Actions.HasAction(thingToUse))
             {
                 _scriptManager.Actions.UseItem(player, player.Location, useItemPacket.ToLocation,
-                    useItemPacket.ToStackPosition, thingToUse, onTarget, isHotkey);
+                    useItemPacket.ToStackPosition, thingToUse, WithEditableTile(onTarget), isHotkey);
             }
             else
             {
@@ -150,6 +153,18 @@ public class PlayerUseItemOnCommand : ICommand
                 _playerUseService.Use(player, itemUsableOn, onTarget);
             }
         }
+    }
+
+    /// <summary>
+    ///     Fixed map tiles are read-only, so a tool that destroys what stands on one needs an editable tile.
+    ///     The script has to receive its target from that tile, because creating it copies the items.
+    /// </summary>
+    private IThing WithEditableTile(IThing target)
+    {
+        if (target is not IStaticTile staticTile) return target;
+        if (staticTile.TopDownItemOnStack?.Metadata.DestroyTo is null or 0) return target;
+
+        return _staticToDynamicTileService.TransformIntoDynamicTile(staticTile);
     }
 
     private void UseRune(Rune rune, IPlayer player, IThing target, bool isHotkey)

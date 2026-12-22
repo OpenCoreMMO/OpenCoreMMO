@@ -12,6 +12,25 @@ namespace NeoServer.Domain.Tests.Creature.Players;
 public class PlayerEquipmentConditionTests
 {
     [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Player_loses_the_old_speed_bonus_when_a_worn_item_turns_into_another()
+    {
+        // arrange
+        var player = PlayerTestDataBuilder.Build();
+        var originalSpeed = player.Speed;
+        var boots = ItemTestDataBuilder.CreateDefenseEquipmentItem(2640, "feet", charges: 0,
+            itemTypeAttributes: [(ItemTypeAttribute.Speed, 20)]);
+        var wornOutBoots = ItemTestDataBuilder.CreateDefenseEquipmentItem(10021, "feet", charges: 0).Metadata;
+        player.Inventory.AddItem(boots, Slot.Feet);
+
+        // act
+        player.Inventory.UpdateItem(boots, wornOutBoots);
+
+        // assert
+        player.Speed.Should().Be(originalSpeed);
+    }
+
+    [Fact]
     public void Player_gets_magic_shield_condition_when_equipping_ring_with_mana_shield()
     {
         // arrange

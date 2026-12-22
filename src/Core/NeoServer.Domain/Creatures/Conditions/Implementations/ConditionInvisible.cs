@@ -2,6 +2,7 @@
 using NeoServer.Domain.Common.Contracts.Creatures;
 using NeoServer.Domain.Common.Creatures;
 using NeoServer.Domain.Creatures.Conditions.Enums;
+using NeoServer.Domain.Items.Services;
 
 namespace NeoServer.Domain.Creatures.Conditions.Implementations;
 
@@ -27,7 +28,14 @@ public class ConditionInvisible : BaseCondition
 
         player.TurnInvisible();
 
-        EndAction = () => player.TurnVisible();
+        EndAction = () =>
+        {
+            // A worn stealth ring keeps the player hidden after the spell ends.
+            if (!ItemAbilityApplier.IsHiddenByEquipment(player))
+            {
+                player.TurnVisible();
+            }
+        };
 
         return true;
     }

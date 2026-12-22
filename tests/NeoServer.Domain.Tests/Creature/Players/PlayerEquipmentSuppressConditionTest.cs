@@ -152,6 +152,49 @@ public class PlayerEquipmentSuppressConditionTest
         player.HasCondition(ConditionType.Drunk).Should().BeTrue();
     }
 
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Player_loses_drunk_condition_when_the_ring_writes_suppress_drunk_as_text()
+    {
+        // arrange
+        var player = PlayerTestDataBuilder.Build();
+        var ring = ItemTestDataBuilder.CreateDefenseEquipmentItem(2215, "ring",
+            itemTypeAttributes: [(ItemTypeAttribute.SuppressDrunk, "1")]);
+        player.AddCondition(new Condition(ConditionType.Drunk, 5000));
+
+        // act
+        player.Inventory.AddItem(ring, Slot.Ring);
+
+        // assert
+        player.HasCondition(ConditionType.Drunk).Should().BeFalse();
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Player_suppresses_and_releases_every_condition_an_item_lists()
+    {
+        // arrange
+        var player = PlayerTestDataBuilder.Build();
+        var ring = ItemTestDataBuilder.CreateDefenseEquipmentItem(2162, "ring",
+            itemTypeAttributes:
+            [
+                (ItemTypeAttribute.SuppressDrown, "1"),
+                (ItemTypeAttribute.SuppressDrunk, "1")
+            ]);
+
+        // act
+        player.Inventory.AddItem(ring, Slot.Ring);
+        var drowningWhileWorn = player.GetConditionSuppressionCount(ConditionType.Drowning);
+        var drunkWhileWorn = player.GetConditionSuppressionCount(ConditionType.Drunk);
+        player.Inventory.RemoveItem(Slot.Ring, 1);
+
+        // assert
+        drowningWhileWorn.Should().Be(1);
+        drunkWhileWorn.Should().Be(1);
+        player.GetConditionSuppressionCount(ConditionType.Drowning).Should().Be(0);
+        player.GetConditionSuppressionCount(ConditionType.Drunk).Should().Be(0);
+    }
+
     private static void ExecuteConditionTick(ICombatActor creature)
     {
         var conditions = creature.GetConditions();

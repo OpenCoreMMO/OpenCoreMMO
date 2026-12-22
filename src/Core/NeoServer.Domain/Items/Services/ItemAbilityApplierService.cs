@@ -22,8 +22,10 @@ public static class ItemAbilityApplier
         if (item.Metadata.Attributes.TryGetAttribute<ushort>(ItemTypeAttribute.Speed, out var speed))
             player.IncreaseSpeed(speed);
 
-        if (item.Metadata.Attributes.TryGetAttribute<bool>(ItemTypeAttribute.Invisible, out var invisible) && invisible)
+        if (HidesWearer(item))
+        {
             player.TurnInvisible();
+        }
 
         var slot = Slot.None;
 
@@ -77,8 +79,11 @@ public static class ItemAbilityApplier
         if (item.Metadata.Attributes.TryGetAttribute<ushort>(ItemTypeAttribute.Speed, out var speed))
             player.DecreaseSpeed(speed);
 
-        if (item.Metadata.Attributes.TryGetAttribute<bool>(ItemTypeAttribute.Invisible, out var invisible) && invisible)
+        // The invisibility spell may still be running.
+        if (HidesWearer(item) && !player.HasCondition(ConditionType.Invisible))
+        {
             player.TurnVisible();
+        }
 
         var slot = Slot.None;
 
@@ -158,19 +163,42 @@ public static class ItemAbilityApplier
             {
                 player.AddConditionSuppression(condition);
 
-                if (player.GetConditionSuppressionCount(condition) > 1)
-                    return;
+                if (player.GetConditionSuppressionCount(condition) == 1)
+                {
+                    player.DisableCondition(condition);
+                }
 
-                player.DisableCondition(condition);
-                return;
+                continue;
             }
 
             player.RemoveConditionSuppression(condition);
 
-            if (player.GetConditionSuppressionCount(condition) > 0)
-                return;
-
-            player.EnableCondition(condition);
+            if (player.GetConditionSuppressionCount(condition) == 0)
+            {
+                player.EnableCondition(condition);
+            }
         }
+    }
+
+    /// <summary>
+    ///     Whether something the player is wearing keeps them invisible.
+    /// </summary>
+    public static bool IsHiddenByEquipment(IPlayer player)
+    {
+        foreach (var item in player.Inventory.DressingItems)
+        {
+            if (item is not null && HidesWearer(item))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HidesWearer(IItem item)
+    {
+        return item.Metadata.Attributes.TryGetAttribute<bool>(ItemTypeAttribute.Invisible, out var invisible) &&
+               invisible;
     }
 }

@@ -582,12 +582,18 @@ public class Player : CombatActor, IPlayer
 
     public override void TurnInvisible()
     {
+        // Saving the outfit a second time would keep the invisible one and lose the player's own.
+        if (IsInvisible) return;
+
         SetTemporaryOutfit(0, 0, 0, 0, 0, 0);
         base.TurnInvisible();
     }
 
     public override void TurnVisible()
     {
+        // Without a saved outfit there is nothing to go back to.
+        if (!IsInvisible) return;
+
         BackToOldOutfit();
         base.TurnVisible();
     }

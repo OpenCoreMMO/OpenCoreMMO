@@ -37,6 +37,20 @@ public class BaseAttributeList<T> where T : Enum
         return (TKey)Convert.ChangeType(key, typeof(TKey), CultureInfo.InvariantCulture);
     }
 
+    /// <summary>
+    ///     Converts a stored value to the requested type. Item data writes flags as "1" and "0", which
+    ///     <see cref="Convert" /> does not accept as booleans.
+    /// </summary>
+    private static TValue ConvertValue<TValue>(object value)
+    {
+        if (typeof(TValue) == typeof(bool) && value is string text)
+        {
+            return (TValue)(object)(text == "1" || text.Equals("true", StringComparison.OrdinalIgnoreCase));
+        }
+
+        return (TValue)Convert.ChangeType(value, typeof(TValue), CultureInfo.InvariantCulture);
+    }
+
     public BaseAttributeList<T> Clone()
     {
         var clone = new BaseAttributeList<T>();
@@ -102,7 +116,7 @@ public class BaseAttributeList<T> where T : Enum
                 return tValue;
 
             if (typeof(IConvertible).IsAssignableFrom(typeof(TValue)))
-                return (TValue)Convert.ChangeType(value.Item1, typeof(TValue), CultureInfo.InvariantCulture);
+                return ConvertValue<TValue>((object)value.Item1);
 
             return (TValue)value.Item1;
         }
@@ -147,7 +161,7 @@ public class BaseAttributeList<T> where T : Enum
 
         try
         {
-            attrValue = (TValue)Convert.ChangeType(value.Item1, typeof(TValue), CultureInfo.InvariantCulture);
+            attrValue = ConvertValue<TValue>((object)value.Item1);
         }
         catch
         {
@@ -278,7 +292,7 @@ public class BaseAttributeList<T> where T : Enum
                 return tValue;
 
             if (typeof(IConvertible).IsAssignableFrom(typeof(TValue)))
-                return (TValue)Convert.ChangeType(value.Item1, typeof(TValue), CultureInfo.InvariantCulture);
+                return ConvertValue<TValue>((object)value.Item1);
 
             return (TValue)value.Item1;
         }
@@ -305,7 +319,7 @@ public class BaseAttributeList<T> where T : Enum
 
         try
         {
-            attrValue = (TValue)Convert.ChangeType(value.Item1, typeof(TValue), CultureInfo.InvariantCulture);
+            attrValue = ConvertValue<TValue>((object)value.Item1);
         }
         catch
         {
