@@ -44,7 +44,7 @@
 		<immunity earth="1" />
 	</immunities>
 	<summons maxSummons="2">
-		<summon name="Massive Water Elementals" interval="2000" chance="10" max="2" />
+		<summon name="Massive Water Elemental" interval="2000" chance="10" max="2" />
 	</summons>
 	<voices interval="5000" chance="10">
 		<voice sentence="Gaaahhh!" />

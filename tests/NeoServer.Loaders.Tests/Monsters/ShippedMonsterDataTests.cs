@@ -29,7 +29,7 @@ public class ShippedMonsterDataTests : ILogEventSink
 
     [Fact]
     [Trait("Category", "Integration")]
-    public void Shipped_monsters_only_name_corpses_and_loot_that_exist()
+    public void Shipped_monsters_only_name_corpses_loot_and_summons_that_exist()
     {
         var dataPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "data"));
         var serverConfiguration = new ServerConfiguration(860, 860, null, "items.otb", dataPath, null, null, null, 0, 0,
@@ -49,6 +49,7 @@ public class ShippedMonsterDataTests : ILogEventSink
 
         monsterTypeStore.Map.Should().NotBeEmpty();
         _messages.Should().NotContain(message =>
-            message.Contains("unknown corpse item") || message.Contains("unknown loot item"));
+            message.Contains("unknown corpse item") || message.Contains("unknown loot item") ||
+            message.Contains("summons the unknown monster"));
     }
 }
