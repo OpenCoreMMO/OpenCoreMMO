@@ -51,6 +51,18 @@ public class ConditionDamage : BaseCondition
         Amount = amount;
     }
 
+    /// <summary>Deals the given damages one by one, <paramref name="interval" /> milliseconds apart.</summary>
+    public ConditionDamage(IThing cause, ConditionType type, uint interval, IEnumerable<ushort> damages,
+        EffectT effect = EffectT.None) : base(0)
+    {
+        Cause = cause;
+        Type = type;
+        SetInterval(interval);
+        DamageType = type.ToDamageType();
+        Effect = effect;
+        _damageQueue = new Queue<ushort>(damages);
+    }
+
     private ConditionDamage(
         IThing cause,
         ConditionType type,
@@ -197,13 +209,21 @@ public class ConditionDamage : BaseCondition
 
     private void GenerateDamageList()
     {
-        _damageQueue ??= new Queue<ushort>();
-
         int amount = (ushort)GameRandom.Random.Next(_minDamage, maxValue: _maxDamage);
         var start = GetStartDamage(_maxDamage, amount);
 
-        _damageQueue.Clear();
+        var damages = new List<ushort>();
+        AddFadingDamages(damages, amount, start);
 
+        _damageQueue = new Queue<ushort>(damages);
+    }
+
+    /// <summary>
+    ///     Appends damages that start at <paramref name="start" /> and fade until they add up to
+    ///     <paramref name="amount" />.
+    /// </summary>
+    public static void AddFadingDamages(ICollection<ushort> damages, int amount, int start)
+    {
         amount = Math.Abs(amount);
         var sum = 0;
         double x1, x2;
@@ -216,7 +236,7 @@ public class ConditionDamage : BaseCondition
             do
             {
                 sum += i;
-                _damageQueue.Enqueue((ushort)i);
+                damages.Add((ushort)i);
 
                 x1 = Math.Abs(1.0 - ((float)sum + i) / med);
                 x2 = Math.Abs(1.0 - (float)sum / med);

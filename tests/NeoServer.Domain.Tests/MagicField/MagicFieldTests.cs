@@ -4,6 +4,7 @@ using NeoServer.Domain.Combat;
 using NeoServer.Domain.Common;
 using NeoServer.Domain.Common.Contracts.Items;
 using NeoServer.Domain.Common.Contracts.World.Tiles;
+using NeoServer.Domain.Creatures.Conditions.Enums;
 using NeoServer.Domain.Common.Item;
 using NeoServer.Domain.Common.Location;
 using NeoServer.Domain.Common.Location.Structs;
@@ -14,6 +15,7 @@ using NeoServer.Domain.Items.Items.Cumulatives;
 using NeoServer.Domain.Services;
 using NeoServer.Domain.Tests.Helpers;
 using NeoServer.Domain.Tests.Helpers.Map;
+using NeoServer.Domain.Tests.Helpers.Player;
 using NeoServer.Domain.World.Map;
 using NeoServer.Domain.World.Models.Spawns;
 using NeoServer.Domain.World.Models.Tiles;
@@ -84,6 +86,33 @@ public class MagicFieldTests
         healthy.IsDead.Should().BeFalse();
         dying1.IsDead.Should().BeTrue();
         dying2.IsDead.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(20, 80u)]
+    [InlineData(0, 100u)]
+    [Trait("Category", "HappyPath")]
+    public void Creature_takes_only_the_initial_damage_and_starts_burning_when_stepping_on_a_field(
+        int initialDamage, uint expectedHealth)
+    {
+        // Arrange
+        var player = PlayerTestDataBuilder.Build(hp: 100);
+        var fieldAttributes = new ItemTypeAttributeList();
+        fieldAttributes.SetAttribute(ItemTypeAttribute.Ticks, 10000);
+        fieldAttributes.SetAttribute(ItemTypeAttribute.InitialDamage, initialDamage);
+        fieldAttributes.SetAttribute(ItemTypeAttribute.Damage, values: new ushort[] { 10, 10 });
+
+        var itemType = new ItemType();
+        itemType.SetId(1487);
+        itemType.Attributes.SetAttribute(ItemTypeAttribute.Field, "fire", fieldAttributes);
+        var field = new Domain.Items.Items.MagicField(itemType, new Location(100, 100, 7));
+
+        // Act
+        field.CauseDamage(player);
+
+        // Assert
+        player.HealthPoints.Should().Be(expectedHealth);
+        player.HasCondition(ConditionType.Burning).Should().BeTrue();
     }
 
     [Fact]
@@ -251,8 +280,9 @@ public class MagicFieldTests
             // Configure damage high enough to kill low-HP monsters
             var attributes = itemType.Attributes;
             var field = new ItemTypeAttributeList();
-            field.SetAttribute(ItemTypeAttribute.Type, DamageType.Fire);
-            field.SetAttribute(ItemTypeAttribute.Damage, new object[] { 10, 20 });
+            field.SetAttribute(ItemTypeAttribute.Ticks, 10000);
+            field.SetAttribute(ItemTypeAttribute.InitialDamage, 20);
+            field.SetAttribute(ItemTypeAttribute.Damage, values: new ushort[] { 10 });
             attributes.SetAttribute(ItemTypeAttribute.Field, "fire", field);
 
             return new Domain.Items.Items.MagicField(itemType, location);

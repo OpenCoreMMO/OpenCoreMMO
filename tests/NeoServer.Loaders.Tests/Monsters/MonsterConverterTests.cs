@@ -202,6 +202,20 @@ public class MonsterConverterTests
 
     [Fact]
     [Trait("Category", "EdgeCase")]
+    public void Monster_drops_the_ring_that_is_not_worn_when_its_worn_form_has_the_same_name()
+    {
+        var wornRing = CreateItemType(2203, "power ring");
+        wornRing.Attributes.SetAttribute(ItemTypeAttribute.TransformDequipTo, 2166);
+        var context = CreateContext(CreateItemType(2166, "power ring"), wornRing);
+
+        var monster = Convert("""<loot><item name="power ring" /></loot>""", context);
+
+        monster.Loot.Items.Should().ContainSingle().Which.ItemType.ServerId.Should().Be(2166);
+        context.Problems.Should().BeEmpty();
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
     public void Monster_never_yells_when_its_voices_have_no_interval()
     {
         var monster = Convert("""<voices chance="100"><voice sentence="Meep!" /></voices>""");

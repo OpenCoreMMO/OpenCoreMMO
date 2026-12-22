@@ -1,4 +1,5 @@
 ﻿using NeoServer.Domain.Common.Contracts.Items;
+using NeoServer.Domain.Common.Helpers;
 using NeoServer.Domain.Common.Item;
 
 namespace NeoServer.Domain.Items.Items.Attributes;
@@ -10,6 +11,7 @@ public delegate void StartDecay(IItem item);
 public class DecayTracker(IItem item) : IDecay
 {
     private uint _duration;
+    private readonly uint _randomDuration = PickRandomDuration(item.Metadata.Attributes);
 
     private uint _lastElapsed = item.Metadata.Attributes.GetAttribute<uint>(ItemTypeAttribute.DecayElapsed);
     private ulong _startedToDecayTime;
@@ -22,9 +24,28 @@ public class DecayTracker(IItem item) : IDecay
     public bool IsPaused { get; private set; } = true;
     public ushort DecaysTo => item.Metadata.Attributes.GetAttribute<ushort>(ItemTypeAttribute.ExpireTarget);
 
-    public uint Duration => _duration = item.Metadata.Attributes.GetAttribute<uint>(ItemTypeAttribute.Duration) == 0
-        ? _duration
-        : item.Metadata.Attributes.GetAttribute<uint>(ItemTypeAttribute.Duration);
+    public uint Duration
+    {
+        get
+        {
+            if (_randomDuration != 0) return _randomDuration;
+
+            var duration = item.Metadata.Attributes.GetAttribute<uint>(ItemTypeAttribute.Duration);
+            return _duration = duration == 0 ? _duration : duration;
+        }
+    }
+
+    /// <summary>
+    ///     Items whose type has a duration range, such as magic walls, each last a different time.
+    /// </summary>
+    private static uint PickRandomDuration(ItemTypeAttributeList attributes)
+    {
+        var longest = attributes.GetAttribute<uint>(ItemTypeAttribute.DurationMax);
+        if (longest == 0) return 0;
+
+        var shortest = attributes.GetAttribute<uint>(ItemTypeAttribute.Duration);
+        return (uint)GameRandom.Random.Next((int)shortest, maxValue: (int)longest + 1);
+    }
 
     public uint Remaining => Duration <= Elapsed ? 0 : Math.Max(0, Duration - Elapsed);
 

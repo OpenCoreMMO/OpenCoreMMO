@@ -1,4 +1,4 @@
--- Door item IDs filtered for OpenCoreMMO 8.60 (items.json).
+-- Door item IDs filtered for OpenCoreMMO 8.60.
 -- LuaFormatter off
 keys = {
 	2086, 2087, 2088, 2089, 2090, 2091, 2092, 10032

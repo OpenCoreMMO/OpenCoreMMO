@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NeoServer.Domain.Common.Contracts.DataStores;
 using NeoServer.Domain.Common.Contracts.Items;
+using NeoServer.Domain.Common.Item;
 using Serilog;
 
 namespace NeoServer.Loaders.Monsters;
@@ -100,6 +101,20 @@ public class MonsterLoadContext(IEnumerable<string> monsterNames, IItemTypeStore
             items.Add(itemType);
         }
 
+        // Some rings have a second item, with the same name, for while they are worn. That one is never loot.
+        foreach (var items in itemsByName.Values)
+        {
+            if (items.Count > 1 && !items.TrueForAll(IsWornForm))
+            {
+                items.RemoveAll(IsWornForm);
+            }
+        }
+
         return itemsByName;
+    }
+
+    private static bool IsWornForm(IItemType itemType)
+    {
+        return itemType.Attributes.HasAttribute(ItemTypeAttribute.TransformDequipTo);
     }
 }

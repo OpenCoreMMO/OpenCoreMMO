@@ -127,11 +127,13 @@ internal static class ItemGroupQuery
         if (metadata.Attributes?.HasAttribute(ItemTypeAttribute.Healing) ?? false)
             return ItemGroup.Healing;
 
+        // Currencies are the items that are worth something.
+        if (metadata.Attributes?.HasAttribute(ItemTypeAttribute.Worth) ?? false)
+            return ItemGroup.Coin;
+
         var type = metadata.Attributes?.GetAttribute(ItemTypeAttribute.Type);
 
         if (type is null) return ItemGroup.None;
-
-        if (type.Equals("coin", StringComparison.InvariantCultureIgnoreCase)) return ItemGroup.Coin;
 
         if (type.Equals("food", StringComparison.InvariantCultureIgnoreCase)) return ItemGroup.Food;
 

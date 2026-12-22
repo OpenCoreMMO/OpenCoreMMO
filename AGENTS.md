@@ -110,7 +110,7 @@ src/
 
 The `data/` directory holds game content loaded at runtime:
 
-- `items/` — Item definitions (OTB format)
+- `items/` — Item definitions: `items.otb` (ids, flags and groups) and `items.xml` (names and attributes). `items.xml` is kept identical to the upstream 8.60 file, so server-specific values go in `extensions/Events/Startup/ExtraItemData.cs`
 - `monsters/` — Monster type definitions (XML): `monsters.xml` lists each monster and its file, kept in one folder per category (`monsters/<category>/<monster>.xml`)
 - `npcs/` — NPC definitions and behaviors
 - `spells/` — Spell definitions

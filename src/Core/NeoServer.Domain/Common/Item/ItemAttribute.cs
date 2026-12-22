@@ -271,5 +271,11 @@ public enum ItemTypeAttribute : byte
     Locked,
     Orientation,
 
+    /// <summary>Damage a magic field deals as soon as a creature steps on it.</summary>
+    InitialDamage,
+
+    /// <summary>Longest time an item lasts; <see cref="Duration" /> is then the shortest one.</summary>
+    DurationMax,
+
     None2 = 254
 }
