@@ -45,6 +45,15 @@ public class DecayTracker(IItem item) : IDecay
     public bool Expired => Elapsed >= Duration;
     public bool ShouldDisappear => DecaysTo == default;
 
+    /// <summary>
+    ///     Sets the duration of a saved item. It only counts while the item's type has none of its own, such as an
+    ///     unworn ring, which keeps the time it got while worn
+    /// </summary>
+    internal void SetDuration(uint duration)
+    {
+        _duration = duration;
+    }
+
     internal void SetElapsed(uint elapsed)
     {
         if (_startedToDecayTime != default) return;

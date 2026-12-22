@@ -106,17 +106,11 @@ public class ItemFactory : IItemFactory
     {
         if (!ItemTypeStore.TryGetValue(typeId, out var itemType)) return null;
 
-        uint? decayElapsedOverride = null;
-        if (itemTypeAttributes?.TryGetValue(ItemTypeAttribute.DecayElapsed, out var decayElapsedVal) == true)
-        {
-            decayElapsedOverride = Convert.ToUInt32(decayElapsedVal);
-        }
-
         var createdItem = CreateItem(itemType, location, itemTypeAttributes, itemAttributes, children);
 
-        SetAttributes(itemTypeAttributes, itemTypeCustomAttributes, itemAttributes, itemCustomAttributes, createdItem);
+        SetAttributes(itemTypeCustomAttributes, itemAttributes, itemCustomAttributes, createdItem);
 
-        ApplyDecayElapsed(createdItem, decayElapsedOverride);
+        RestoreDecayState(createdItem, itemTypeAttributes);
 
         SubscribeEvents(createdItem);
 
@@ -134,17 +128,11 @@ public class ItemFactory : IItemFactory
         IDictionary<string, IConvertible> itemCustomAttributes = null,
         IEnumerable<IItem> children = null)
     {
-        uint? decayElapsedOverride = null;
-        if (itemTypeAttributes?.TryGetValue(ItemTypeAttribute.DecayElapsed, out var decayElapsedVal) == true)
-        {
-            decayElapsedOverride = Convert.ToUInt32(decayElapsedVal);
-        }
-
         var createdItem = CreateItem(itemType, location, itemTypeAttributes, itemAttributes, children);
 
-        SetAttributes(itemTypeAttributes, itemTypeCustomAttributes, itemAttributes, itemCustomAttributes, createdItem);
+        SetAttributes(itemTypeCustomAttributes, itemAttributes, itemCustomAttributes, createdItem);
 
-        ApplyDecayElapsed(createdItem, decayElapsedOverride);
+        RestoreDecayState(createdItem, itemTypeAttributes);
 
         SubscribeEvents(createdItem);
 
@@ -187,14 +175,27 @@ public class ItemFactory : IItemFactory
                 itemCustomAttributes, children);
     }
 
-    private static void ApplyDecayElapsed(IItem item, uint? decayElapsedOverride)
+    /// <summary>
+    ///     Gives a saved item back its decay progress and the duration it was counting down
+    /// </summary>
+    private static void RestoreDecayState(IItem item, IDictionary<ItemTypeAttribute, IConvertible> itemTypeAttributes)
     {
-        if (decayElapsedOverride.HasValue && item.Decay is not null)
-            item.Decay.SetElapsed(decayElapsedOverride.Value);
+        if (item?.Decay is null || itemTypeAttributes is null) return;
+
+        if (itemTypeAttributes.TryGetValue(ItemTypeAttribute.Duration, out var duration))
+        {
+            item.Decay.SetDuration(Convert.ToUInt32(duration));
+        }
+
+        if (itemTypeAttributes.TryGetValue(ItemTypeAttribute.DecayElapsed, out var elapsed))
+        {
+            item.Decay.SetElapsed(Convert.ToUInt32(elapsed));
+        }
     }
 
+    // itemTypeAttributes hold values of this one item (charges, decay state, count), so they are never copied to
+    // createdItem.Metadata: the item type is shared by every item with the same id
     private static void SetAttributes(
-        IDictionary<ItemTypeAttribute, IConvertible> itemTypeAttributes,
         IDictionary<string, IConvertible> itemTypeCustomAttributes,
         IDictionary<ItemAttribute, IConvertible> itemAttributes,
         IDictionary<string, IConvertible> itemCustomAttributes,
@@ -202,9 +203,6 @@ public class ItemFactory : IItemFactory
     {
         if (Guard.IsNull(createdItem))
             return;
-
-        if (!Guard.IsNull(itemTypeAttributes) && itemTypeAttributes.Any())
-            createdItem.Metadata.Attributes.SetAttribute(itemTypeAttributes);
 
         if (!Guard.IsNull(itemTypeCustomAttributes) && itemTypeCustomAttributes.Any())
             createdItem.Metadata.Attributes.SetCustomAttribute(itemTypeCustomAttributes);

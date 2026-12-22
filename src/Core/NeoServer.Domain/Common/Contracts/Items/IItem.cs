@@ -126,8 +126,7 @@ public interface IItem : IThing, IHasDecay
 
         if (Metadata.HasFlag(ItemFlag.Stackable))
         {
-            var count = Metadata.Attributes.GetAttribute<ushort>(ItemTypeAttribute.Count);
-            return count;
+            return Amount;
         }
 
         if (CanUseCharges)
