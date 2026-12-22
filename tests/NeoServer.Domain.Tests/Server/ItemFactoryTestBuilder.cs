@@ -13,7 +13,7 @@ public static class ItemFactoryTestBuilder
         var itemTypeStore = ItemTypeStoreTestBuilder.Build(itemTypes);
 
         return new ItemFactory(null, null, new WeaponFactory(new ChargeCounterFactory(), itemTypeStore), null, null, null,
-            null, null, itemTypeStore, null);
+            new CumulativeFactory(), null, itemTypeStore, null);
     }
 
     public static IItemFactory Build(IItemTypeStore itemTypeStore, IMap map = null)
@@ -21,7 +21,7 @@ public static class ItemFactoryTestBuilder
         var chargeableFactory = new ChargeCounterFactory();
 
         return new ItemFactory(null, new DefenseEquipmentFactory(itemTypeStore, chargeableFactory),
-            new WeaponFactory(new ChargeCounterFactory(), itemTypeStore), null, null, null, null, null, itemTypeStore,
-            null);
+            new WeaponFactory(new ChargeCounterFactory(), itemTypeStore), null, null, null, new CumulativeFactory(),
+            null, itemTypeStore, null);
     }
 }

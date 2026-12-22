@@ -6,6 +6,11 @@ public delegate void ItemReduce(ICumulative item, byte amount);
 
 public interface ICumulative : IItem
 {
+    /// <summary>
+    ///     The most a single stack holds
+    /// </summary>
+    public const byte MaxAmount = 100;
+
     byte AmountToComplete { get; }
     event ItemReduce OnReduced;
 

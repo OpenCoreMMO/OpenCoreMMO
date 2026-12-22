@@ -779,22 +779,25 @@ public class PlayerFunctions : LuaScriptInterface, IPlayerFunctions
 
         var it = _itemTypeStore.Get(itemId);
 
-        var itemCount = 1;
+        var itemCount = int.Max(1, count);
         var parameters = Lua.GetTop(luaState);
-        if (parameters >= 4)
-        {
-            itemCount = int.Max(1, count);
-        }
-        else if (it.HasSubType())
-        {
-            if (it.IsStackable()) itemCount = (int)Math.Ceiling((float)(count / it.Count));
 
+        // the count of a stackable item is a total, split into stacks, unless a subtype is given too
+        if (it.IsStackable() && parameters < 5)
+        {
+            itemCount = (int)Math.Ceiling(count / (float)ICumulative.MaxAmount);
             subType = count;
         }
-        else
+
+        if (!it.IsStackable() && it.HasSubType() && parameters < 4)
         {
-            itemCount = int.Max(1, count);
+            itemCount = 1;
+            subType = count;
         }
+
+        // read before the result table is pushed, which would otherwise take the place of a missing argument
+        var canDropOnMap = GetBoolean(luaState, 4, true);
+        var slot = GetNumber(luaState, 6, SlotsType.CONST_SLOT_BACKPACK);
 
         var hasTable = itemCount > 1;
         if (hasTable)
@@ -807,15 +810,12 @@ public class PlayerFunctions : LuaScriptInterface, IPlayerFunctions
             return 1;
         }
 
-        var canDropOnMap = GetBoolean(luaState, 4, true);
-        var slot = GetNumber(luaState, 6, SlotsType.CONST_SLOT_BACKPACK);
-
         for (var i = 1; i <= itemCount; ++i)
         {
             var stackCount = subType;
             if (it.IsStackable())
             {
-                stackCount = int.Min(stackCount, it.Count);
+                stackCount = int.Min(stackCount, ICumulative.MaxAmount);
                 subType -= stackCount;
             }
 

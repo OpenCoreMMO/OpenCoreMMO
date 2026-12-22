@@ -3,6 +3,7 @@ using NeoServer.Domain.Common;
 using NeoServer.Domain.Common.Contracts.Creatures;
 using NeoServer.Domain.Common.Contracts.DataStores;
 using NeoServer.Domain.Common.Contracts.Items;
+using NeoServer.Domain.Common.Contracts.Items.Types;
 using NeoServer.Domain.Common.Contracts.Services;
 using NeoServer.Domain.Common.Contracts.World;
 using NeoServer.Domain.Common.Contracts.World.Tiles;
@@ -121,7 +122,7 @@ public class GameFunctions : LuaScriptInterface, IGameFunctions
         return 1;
     }
 
-    private static int LuaGameCreateItem(LuaState luaState)
+    public static int LuaGameCreateItem(LuaState luaState)
     {
         // Game.createItem(itemId or name, count, position)
 
@@ -152,7 +153,7 @@ public class GameFunctions : LuaScriptInterface, IGameFunctions
         var it = _itemTypeStore.Get(itemId);
         if (it.HasSubType())
         {
-            if (it.IsStackable()) itemCount = (int)Math.Ceiling(count / (float)it.Count);
+            if (it.IsStackable()) itemCount = (int)Math.Ceiling(count / (float)ICumulative.MaxAmount);
 
             subType = count;
         }
@@ -180,7 +181,7 @@ public class GameFunctions : LuaScriptInterface, IGameFunctions
             var stackCount = subType;
             if (it.IsStackable())
             {
-                stackCount = int.Max(stackCount, it.Count);
+                stackCount = int.Min(stackCount, ICumulative.MaxAmount);
                 subType -= stackCount;
             }
 

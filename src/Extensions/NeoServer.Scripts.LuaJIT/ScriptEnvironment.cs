@@ -15,7 +15,7 @@ public class ScriptEnvironment
     private readonly Dictionary<uint, IThing> _localMap = new();
 
     // temporary item list
-    private readonly Dictionary<ScriptEnvironment, IItem> _tempItems = new();
+    private readonly List<IItem> _tempItems = [];
     private readonly Dictionary<uint, DBResult> _tempResults = new();
     private int _callbackId;
 
@@ -174,17 +174,12 @@ public class ScriptEnvironment
 
     public void AddTempItem(IItem item)
     {
-        _tempItems.Add(this, item);
+        _tempItems.Add(item);
     }
 
     public void RemoveTempItem(IItem item)
     {
-        foreach (var it in _tempItems)
-            if (it.Value == item)
-            {
-                _tempItems.Remove(it.Key);
-                break;
-            }
+        _tempItems.Remove(item);
     }
 
     public void SetNpc(INpc npc)

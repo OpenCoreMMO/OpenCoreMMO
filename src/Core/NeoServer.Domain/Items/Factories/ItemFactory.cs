@@ -3,6 +3,7 @@ using NeoServer.Domain.Common.Contracts;
 using NeoServer.Domain.Common.Contracts.Creatures;
 using NeoServer.Domain.Common.Contracts.DataStores;
 using NeoServer.Domain.Common.Contracts.Items;
+using NeoServer.Domain.Common.Contracts.Items.Types;
 using NeoServer.Domain.Common.Helpers;
 using NeoServer.Domain.Common.Item;
 using NeoServer.Domain.Common.Location.Structs;
@@ -108,6 +109,8 @@ public class ItemFactory : IItemFactory
 
         var createdItem = CreateItem(itemType, location, itemTypeAttributes, itemAttributes, children);
 
+        ApplyCount(createdItem, itemTypeAttributes);
+
         SetAttributes(itemTypeCustomAttributes, itemAttributes, itemCustomAttributes, createdItem);
 
         RestoreDecayState(createdItem, itemTypeAttributes);
@@ -129,6 +132,8 @@ public class ItemFactory : IItemFactory
         IEnumerable<IItem> children = null)
     {
         var createdItem = CreateItem(itemType, location, itemTypeAttributes, itemAttributes, children);
+
+        ApplyCount(createdItem, itemTypeAttributes);
 
         SetAttributes(itemTypeCustomAttributes, itemAttributes, itemCustomAttributes, createdItem);
 
@@ -173,6 +178,18 @@ public class ItemFactory : IItemFactory
             ? null
             : Create(item.ServerId, location, itemTypeAttributes, itemTypeCustomAttributes, itemAttributes,
                 itemCustomAttributes, children);
+    }
+
+    /// <summary>
+    ///     Gives a new stack the requested count, up to a full stack. For other items the number is not an amount but
+    ///     charges or a fluid type, so it is left alone
+    /// </summary>
+    private static void ApplyCount(IItem item, IDictionary<ItemTypeAttribute, IConvertible> itemTypeAttributes)
+    {
+        if (item is not ICumulative stack || itemTypeAttributes is null) return;
+        if (!itemTypeAttributes.TryGetValue(ItemTypeAttribute.Count, out var count)) return;
+
+        stack.SetAmount((byte)Math.Clamp(Convert.ToInt32(count), 1, ICumulative.MaxAmount));
     }
 
     /// <summary>

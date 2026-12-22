@@ -304,6 +304,8 @@ public class ContainerFunctions : LuaScriptInterface, IContainerFunctions
         var result = container.AddItem(item, index == -1);
         if (result.Succeeded)
         {
+            AddFurtherStacks(container, item, count, index == -1);
+
             PushUserdata(luaState, item);
             SetItemMetatable(luaState, -1, item);
         }
@@ -313,6 +315,18 @@ public class ContainerFunctions : LuaScriptInterface, IContainerFunctions
         }
 
         return 1;
+    }
+
+    // the factory makes at most one full stack, so the rest of a larger count goes into further stacks
+    private static void AddFurtherStacks(IContainer container, IItem firstStack, int count, bool includeChildren)
+    {
+        if (firstStack is not ICumulative) return;
+
+        for (var remaining = count - ICumulative.MaxAmount; remaining > 0; remaining -= ICumulative.MaxAmount)
+        {
+            var stack = _itemFactory.Create(firstStack.ServerId, Location.Zero, remaining);
+            if (!container.AddItem(stack, includeChildren).Succeeded) return;
+        }
     }
 
     public static int LuaContainerAddItemEx(LuaState luaState)
