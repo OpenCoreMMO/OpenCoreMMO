@@ -357,7 +357,7 @@ public abstract class WalkableCreature : Creature, IWalkableCreature
 
     public void ChangeSpeedLevel(int newSpeed)
     {
-        Speed = (ushort)newSpeed;
+        Speed = (ushort)Math.Clamp(newSpeed, 0, ushort.MaxValue);
         EventAggregator.Invoke(new CreatureChangedSpeedEvent(this, Speed));
     }
 

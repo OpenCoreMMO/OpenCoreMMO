@@ -47,6 +47,24 @@ public class InspectionTextBuilderTest
     }
 
     [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Item_shows_a_speed_above_what_a_skill_bonus_holds()
+    {
+        //arrange
+        var item = ItemTestDataBuilder.CreateDefenseEquipmentItem(12541, charges: 0,
+            itemTypeAttributes:
+            [
+                (ItemTypeAttribute.Speed, "600")
+            ]);
+
+        //act
+        var actual = InspectionTextBuilder.Build(item);
+
+        //assert
+        actual.Should().Be("You see item (speed +600).");
+    }
+
+    [Fact]
     [Trait("Category", "HappyPath")]
     public void Item_shows_the_article_of_its_type()
     {

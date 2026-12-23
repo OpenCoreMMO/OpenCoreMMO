@@ -25,7 +25,6 @@ public sealed class ItemTypeAttributeList : BaseAttributeList<ItemTypeAttribute>
                     ItemTypeAttribute.SkillFist => (SkillType.Fist, Convert.ChangeType(value, type)),
                     ItemTypeAttribute.SkillShield => (SkillType.Shielding, Convert.ChangeType(value, type)),
                     ItemTypeAttribute.SkillSword => (SkillType.Sword, Convert.ChangeType(value, type)),
-                    ItemTypeAttribute.Speed => (SkillType.Speed, Convert.ChangeType(value, type)),
                     ItemTypeAttribute.MagicPoints => (SkillType.Magic, Convert.ChangeType(value, type)),
                     _ => (SkillType.None, (byte)0)
                 };

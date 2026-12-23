@@ -45,7 +45,7 @@ public interface IItemType
 
     ItemGroup Group { get; }
 
-    ushort Speed { get; }
+    int Speed { get; }
     ItemTypeAttributeList Attributes { get; }
     ShootType ShootType { get; }
     AmmoType AmmoType { get; }

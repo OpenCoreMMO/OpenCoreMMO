@@ -160,8 +160,7 @@ public class Player : CombatActor, IPlayer
 
     public long LastTimeExperienceGain { get; private set; }
 
-    public override ushort RawSpeed =>
-        Group.FlagIsEnabled(PlayerFlag.SetMaxSpeed) ? ushort.MaxValue : (ushort)(220 + 2 * (Level - 1));
+    public override ushort RawSpeed => GetRawSpeed(Level);
 
     public float DamageFactor => FightMode switch
     {
@@ -1691,7 +1690,7 @@ public class Player : CombatActor, IPlayer
                 TotalCapacity += (uint)(levelDiff * Vocation.GainCap);
             ResetHealthPoints();
             ResetMana();
-            ChangeSpeedLevel(RawSpeed);
+            UpdateSpeedOnLevelChange(fromLevel, toLevel);
         }
 
         EventAggregator.Invoke(new PlayerLevelAdvancedEvent(this, type, fromLevel, toLevel));
@@ -1708,10 +1707,23 @@ public class Player : CombatActor, IPlayer
                 TotalCapacity += (uint)(levelDiff * Vocation.GainCap);
             ResetHealthPoints();
             ResetMana();
-            ChangeSpeedLevel(RawSpeed);
+            UpdateSpeedOnLevelChange(fromLevel, toLevel);
         }
 
         EventAggregator.Invoke(new PlayerLevelRegressedEvent(this, type, fromLevel, toLevel));
+    }
+
+    private ushort GetRawSpeed(int level)
+    {
+        if (Group.FlagIsEnabled(PlayerFlag.SetMaxSpeed)) return ushort.MaxValue;
+
+        return (ushort)(220 + 2 * (level - 1));
+    }
+
+    // only the level's share of the speed changes, what items and conditions add or take stays
+    private void UpdateSpeedOnLevelChange(int fromLevel, int toLevel)
+    {
+        ChangeSpeedLevel(Speed + GetRawSpeed(toLevel) - GetRawSpeed(fromLevel));
     }
 
     public void ResetMana()
