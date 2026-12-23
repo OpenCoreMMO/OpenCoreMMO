@@ -78,8 +78,15 @@ public class InspectionTextBuilder
         inspectionText.Append("You see ");
         inspectionText.Append(item is ICumulative cumulative
             ? $"{cumulative.Amount} {item.Name}{(cumulative.Amount > 1 ? "s" : "")}"
-            : $"{item.Metadata.Article} {item.Name}");
+            : GetNameWithArticle(item));
         inspectionText.Append(GateOfExpertiseInspectionTextBuilder.BuildLevelSuffix(item));
+    }
+
+    private static string GetNameWithArticle(IItem item)
+    {
+        var article = item.Article;
+
+        return string.IsNullOrWhiteSpace(article) ? item.Name : $"{article} {item.Name}";
     }
 
     private static void AddEquipmentAttributes(IItem item, StringBuilder inspectionText)
