@@ -1,17 +1,23 @@
-﻿using NeoServer.Domain.Common.Contracts.Items;
+﻿using NeoServer.Domain.Common.Contracts.Items.Types.Body;
 using NeoServer.Domain.Items.Items;
 
 namespace NeoServer.Domain.Creatures.Player.Inventory.Calculations;
 
 internal static class InventoryDefenseCalculation
 {
+    /// <summary>
+    ///     The defense of what the hands hold. A shield counts its own defense plus the extra defense of the weapon
+    ///     held with it, and a weapon held alone counts its own defense plus its extra defense.
+    /// </summary>
     internal static ushort CalculateTotalDefense(this InventoryMap inventory)
     {
-        var totalDefense = 0;
-        totalDefense += inventory.GetItem<IItem>(Slot.Left)?.Defense ?? 0;
-        totalDefense += inventory.GetItem<BodyDefenseEquipment>(Slot.Right)?.Defense ?? 0;
+        var weapon = inventory.GetItem<IWeapon>(Slot.Left);
+        var shield = inventory.GetItem<BodyDefenseEquipment>(Slot.Right);
 
-        return (ushort)totalDefense;
+        var defense = shield?.Defense ?? weapon?.Defense ?? 0;
+        var extraDefense = weapon?.ExtraDefense ?? 0;
+
+        return (ushort)Math.Clamp(defense + extraDefense, 0, ushort.MaxValue);
     }
 
     internal static ushort CalculateTotalArmor(this InventoryMap inventoryMap)
