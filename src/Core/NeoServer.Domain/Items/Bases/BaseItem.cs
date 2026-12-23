@@ -49,8 +49,8 @@ public abstract class BaseItem : IItem
             ? defense
             : Metadata.Defense;
 
-    public ushort ExtraDefense =>
-        Attributes.TryGetAttribute<ushort>(ItemAttribute.ExtraDefense, out var extraDefense)
+    public short ExtraDefense =>
+        Attributes.TryGetAttribute<short>(ItemAttribute.ExtraDefense, out var extraDefense)
             ? extraDefense
             : Metadata.ExtraDefense;
 

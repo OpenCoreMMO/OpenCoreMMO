@@ -26,7 +26,7 @@ public class MeleeWeapon(
         get
         {
             var extraDefenseText = ExtraDefense > 0 ? $" +{ExtraDefense}" :
-                ExtraDefense < 0 ? $" -{ExtraDefense}" : string.Empty;
+                ExtraDefense < 0 ? $" {ExtraDefense}" : string.Empty;
 
             var elementalDamageText = WeaponAttack.ElementalDamage.AttackPower > 0
                 ? $" + {WeaponAttack.ElementalDamage.AttackPower} {DamageTypeParser.Parse(WeaponAttack.ElementalDamage.DamageType)},"

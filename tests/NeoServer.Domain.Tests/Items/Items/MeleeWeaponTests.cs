@@ -16,6 +16,7 @@ public class MeleeWeaponTests
     [InlineData(0, 10, 5, "(Atk: 0, Def: 10 +5)")]
     [InlineData(0, 0, 5, "(Atk: 0, Def: 0 +5)")]
     [InlineData(0, 0, 0, "(Atk: 0, Def: 0)")]
+    [InlineData(40, 12, -2, "(Atk: 40, Def: 12 -2)")]
     public void InspectionText_ReturnsText(int attack, int defense, int extraDef, string expected)
     {
         var sut = ItemTestDataBuilder.CreateWeaponItem(1, itemTypeAttributes:
@@ -48,6 +49,17 @@ public class MeleeWeaponTests
 
         //assert
         sut.InspectionText.Should().Be(expected);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Weapon_shows_its_own_negative_extra_defense_when_it_overrides_the_item_type_value()
+    {
+        var sut = ItemTestDataBuilder.CreateWeaponItem(1,
+            itemTypeAttributes: [(ItemTypeAttribute.ExtraDefense, 1)],
+            itemAttributes: [(ItemAttribute.ExtraDefense, -3)]);
+
+        sut.InspectionText.Should().Be("(Atk: 0, Def: 0 -3)");
     }
 
     #region CanBeDressed Tests
