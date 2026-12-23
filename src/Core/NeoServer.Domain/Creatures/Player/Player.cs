@@ -643,8 +643,14 @@ public class Player : CombatActor, IPlayer
         var defense = Inventory.TotalDefense * Skills[SkillType.Shielding].Level *
             (DefenseFactor / 100d) - attack / 100d * ArmorRating * (Vocation.Formula?.Defense ?? 1f);
 
-        var resultDamage = Math.Max(0, (int)(attack - defense));
-        if (resultDamage <= 0) IncreaseSkillCounter(SkillType.Shielding, 1);
+        // Heavy armor against a weak defense goes below zero, which would add damage instead of blocking it.
+        var resultDamage = Math.Max(0, (int)(attack - Math.Max(0, defense)));
+
+        if (resultDamage <= 0 && Inventory.HasShield)
+        {
+            IncreaseSkillCounter(SkillType.Shielding, 1);
+        }
+
         return resultDamage;
     }
 
@@ -1803,7 +1809,7 @@ public class Player : CombatActor, IPlayer
 
     public override bool CanBlock(DamageType damage)
     {
-        return Inventory.HasShield && base.CanBlock(damage);
+        return base.CanBlock(damage) && Inventory.TotalDefense > 0;
     }
 
     public override void OnDamage(IThing enemy, CombatDamageList damages)
