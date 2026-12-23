@@ -9,8 +9,12 @@ public static class ReplaceItemOperation
         if (toItemType is null) return false;
         if (fromItem.Metadata.Group != toItemType.Group) return false;
 
+        var dressable = fromItem as IDressable;
+
+        // the bonuses of a worn item are read from its type, so they are taken off while it still has the old one
+        dressable?.UndressFrom(inventory.Owner);
         fromItem.UpdateMetadata(toItemType);
-        if (fromItem is IDressable dressable) dressable.DressedIn(inventory.Owner);
+        dressable?.DressedIn(inventory.Owner);
         return true;
     }
 }
