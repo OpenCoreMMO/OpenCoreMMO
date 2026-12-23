@@ -28,7 +28,18 @@ public interface IItemType
     string Description { get; }
 
     string FullName { get; }
-    string PluralName => Plural ?? $"{Name}s";
+    string PluralName => Plural ?? PluralOf(Name);
+
+    /// <summary>
+    ///     Whether the look text of a stack of this item says how many there are. Only a "showcount" of 0 turns it off.
+    /// </summary>
+    bool ShowCount =>
+        !Attributes.TryGetAttribute<byte>(ItemTypeAttribute.ShowCount, out var showCount) || showCount != 0;
+
+    /// <summary>
+    ///     The plural of a name that has none of its own. Names ending in "s" and names of uncounted items stay as they are.
+    /// </summary>
+    string PluralOf(string name) => !ShowCount || (name?.EndsWith('s') ?? false) ? name : $"{name}s";
 
     ISet<ItemFlag> Flags { get; }
 
