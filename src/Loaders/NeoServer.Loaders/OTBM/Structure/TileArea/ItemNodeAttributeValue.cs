@@ -23,14 +23,20 @@ public readonly struct ItemNodeAttributeValue
         {
             case ItemNodeAttribute.Count:
             case ItemNodeAttribute.RuneCharges:
+            case ItemNodeAttribute.ShootRange:
                 Value = stream.ReadByte();
+                break;
+            case ItemNodeAttribute.HitChance:
+                Value = (sbyte)stream.ReadByte();
                 break;
             case ItemNodeAttribute.ActionId:
             case ItemNodeAttribute.UniqueId:
             case ItemNodeAttribute.Charges:
-            case ItemNodeAttribute.ExtraDefense:
             case ItemNodeAttribute.DepotId:
                 Value = stream.ReadUInt16();
+                break;
+            case ItemNodeAttribute.ExtraDefense:
+                Value = (int)stream.ReadUInt32();
                 break;
             case ItemNodeAttribute.Text:
             case ItemNodeAttribute.WrittenBy:
@@ -45,8 +51,6 @@ public readonly struct ItemNodeAttributeValue
             case ItemNodeAttribute.Attack:
             case ItemNodeAttribute.Defense:
             case ItemNodeAttribute.Armor:
-            case ItemNodeAttribute.HitChance:
-            case ItemNodeAttribute.ShootRange:
             case ItemNodeAttribute.DecayTo:
             case ItemNodeAttribute.SleeperGUID:
             case ItemNodeAttribute.SleepStart:
