@@ -239,6 +239,27 @@ public class SkillBonusItemTests
     }
 
     [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Item_shows_no_plus_sign_before_a_negative_skill_bonus()
+    {
+        //arrange
+        var item = ItemTestDataBuilder.CreateDefenseEquipmentItem(1,
+            itemTypeAttributes:
+            [
+                (ItemTypeAttribute.SkillShield, -10),
+                (ItemTypeAttribute.SkillAxe, 5),
+                (ItemTypeAttribute.Speed, -12)
+            ]);
+        var sut = new SkillBonus(item);
+
+        //act
+        var actual = sut.ToString();
+
+        //assert
+        actual.Should().Be("shielding -10, axe fighting +5, speed -12");
+    }
+
+    [Fact]
     public void Player_loose_skill_bonus_when_dress_a_negative_skill_bonus_item()
     {
         //arrange
