@@ -39,7 +39,7 @@ public sealed class SkillBonus : ISkillBonus
         foreach (var (skillType, value) in SkillBonuses)
         {
             if (value == 0) continue;
-            stringBuilder.Append($"{SkillTypeParser.Parse(skillType).ToLower()} +{value}, ");
+            stringBuilder.Append($"{SkillTypeParser.Parse(skillType).ToLower()} {value:+0;-0}, ");
         }
 
         if (stringBuilder.Length < 2) return string.Empty;
