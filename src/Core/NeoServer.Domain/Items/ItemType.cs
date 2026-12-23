@@ -31,7 +31,7 @@ public class ItemType : IItemType
     public float Weight => Attributes.GetAttribute<float>(ItemTypeAttribute.Weight);
     public ushort AttackPower => Attributes.GetAttribute<ushort>(ItemTypeAttribute.Attack);
     public ushort Defense => Attributes.GetAttribute<ushort>(ItemTypeAttribute.Defense);
-    public ushort ExtraDefense => Attributes.GetAttribute<ushort>(ItemTypeAttribute.ExtraDefense);
+    public short ExtraDefense => Attributes.GetAttribute<short>(ItemTypeAttribute.ExtraDefense);
     public ushort Armor => Attributes.GetAttribute<ushort>(ItemTypeAttribute.Armor);
     public sbyte ExtraHitChance => Attributes.GetAttribute<sbyte>(ItemTypeAttribute.HitChance);
     public byte Range => Attributes.GetAttribute<byte>(ItemTypeAttribute.Range);

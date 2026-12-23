@@ -16,7 +16,7 @@ public interface IItemType
     float Weight { get; }
     ushort AttackPower { get; }
     ushort Defense { get; }
-    ushort ExtraDefense { get; }
+    short ExtraDefense { get; }
     ushort Armor { get; }
     sbyte ExtraHitChance { get; }
     byte Range { get; }

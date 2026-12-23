@@ -28,7 +28,7 @@ public interface IItem : IThing, IHasDecay
 
     ushort Defense { get; }
 
-    ushort ExtraDefense { get; }
+    short ExtraDefense { get; }
 
     ushort Armor { get; }
 
