@@ -154,8 +154,11 @@ public abstract class Equipment : BaseItem, IEquipment
     {
         if (!Metadata.Attributes.HasAttribute(ItemTypeAttribute.TransformEquipTo)) return;
 
+        // the item data can name a transform target that does not exist
+        if (TransformEquipItem is not { } equippedType) return;
+
         var before = Metadata;
-        UpdateMetadata(TransformEquipItem);
+        UpdateMetadata(equippedType);
 
         SkillBonus ??= new SkillBonus(this);
         Decay ??= DecayTrackerFactory.CreateIfItemIsDecayable(this);
@@ -167,9 +170,10 @@ public abstract class Equipment : BaseItem, IEquipment
     public void TransformOnDequip()
     {
         if (!Metadata.Attributes.TryGetAttribute<ushort>(ItemTypeAttribute.TransformDequipTo, out _)) return;
+        if (TransformDequipItem is not { } dequippedType) return;
 
         var before = Metadata;
-        UpdateMetadata(TransformDequipItem);
+        UpdateMetadata(dequippedType);
 
         OnTransformed?.Invoke(before, Metadata);
     }

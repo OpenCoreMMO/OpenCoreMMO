@@ -15,11 +15,7 @@ public class ItemTypeMetadataParser(Dictionary<ushort, IItemType> itemTypes)
     /// <returns></returns>
     public void AddMetadata(ItemTypeMetadata metadata, ushort itemTypeId)
     {
-        var id = itemTypeId;
-
-        if (id is > 30000 and < 30100) id -= 30000;
-
-        if (!itemTypes.TryGetValue(id, out var itemType)) return;
+        if (!itemTypes.TryGetValue(itemTypeId, out var itemType)) return;
 
         itemType.SetName(metadata.Name);
         itemType.SetArticle(metadata.Article);
@@ -33,19 +29,17 @@ public class ItemTypeMetadataParser(Dictionary<ushort, IItemType> itemTypes)
                 itemType.Flags.Add(flag);
             }
 
-        if (metadata.Attributes == null)
-        {
-            itemType.SetGroupIfNone();
-            return;
-        }
+        if (metadata.Attributes == null) return;
 
         SetAttributes(metadata.Attributes, itemType.Attributes);
 
-        if (metadata.OnUseEvent == null)
+        // only coins are worth money, and the server tells them apart by their type
+        if (itemType.Attributes.HasAttribute(ItemTypeAttribute.Worth))
         {
-            itemType.SetGroupIfNone();
-            return;
+            itemType.Attributes.SetAttribute(ItemTypeAttribute.Type, "coin");
         }
+
+        if (metadata.OnUseEvent == null) return;
 
         foreach (var attribute in metadata.OnUseEvent)
         {
@@ -59,8 +53,6 @@ public class ItemTypeMetadataParser(Dictionary<ushort, IItemType> itemTypes)
             else
                 itemType.OnUse.SetAttribute(itemAttribute, value);
         }
-
-        itemType.SetGroupIfNone();
     }
 
     private static void SetAttributes(ItemTypeMetadata.Attribute[] metaAttributes,
@@ -70,7 +62,8 @@ public class ItemTypeMetadataParser(Dictionary<ushort, IItemType> itemTypes)
         {
             var itemAttribute = ItemAttributeTranslation.Translate(attribute.Key, out _);
 
-            var originalValue = JsonTextExtensions.ParseFromJson(attribute.Value);
+            // some durations are a minvalue to maxvalue range; durations are fixed here, so the longest one is used
+            var originalValue = JsonTextExtensions.ParseFromJson(attribute.Value ?? attribute.Maxvalue);
 
             var value = itemAttribute == ItemTypeAttribute.Weight
                 ? int.Parse(originalValue) / 100f

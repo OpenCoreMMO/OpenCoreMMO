@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Xml.Linq;
 using NeoServer.Domain.Common.Contracts.Items;
 using NeoServer.Domain.Common.Item;
@@ -80,13 +81,12 @@ public static class MonsterLootConverter
             return null;
         }
 
-        var matches = context.FindItems(name);
-        if (matches.Count == 1) return matches[0];
+        // Items can share a name, as a ring and its worn version do. A name then means the one with the lowest id,
+        // and a monster that drops another one has to use its id.
+        var namedItem = context.FindItems(name).MinBy(item => item.ServerId);
+        if (namedItem is not null) return namedItem;
 
-        context.Warn(matches.Count == 0
-            ? $"unknown loot item \"{name}\""
-            : $"loot item \"{name}\" matches {matches.Count} items, use its id");
-
+        context.Warn($"unknown loot item \"{name}\"");
         return null;
     }
 

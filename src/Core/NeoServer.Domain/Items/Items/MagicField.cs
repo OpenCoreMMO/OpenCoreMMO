@@ -56,16 +56,22 @@ public class MagicField : BaseItem
         }
     }
 
+    private ushort InitialDamage => Metadata.Attributes.GetInnerAttributes(ItemTypeAttribute.Field)
+        ?.GetAttribute<ushort>(ItemTypeAttribute.InitialDamage) ?? 0;
+
     public void CauseDamage(ICreature toCreature)
     {
         if (toCreature is not ICombatActor actor) return;
 
         var damages = Damage;
 
-        if (damages.Max == 0) return;
+        // "initdamage" is the hit for entering the field; without it the field hits with its highest damage
+        var initialDamage = InitialDamage > 0 ? InitialDamage : (ushort)damages.Max;
+
+        if (initialDamage == 0) return;
         var conditionType = DamageType.ToCondition();
         actor.TakeDamage(this,
-            new CombatDamage((ushort)damages.Max, DamageType) { Effect = DamageEffectParser.Parse(DamageType) });
+            new CombatDamage(initialDamage, DamageType) { Effect = DamageEffectParser.Parse(DamageType) });
 
         actor.RemoveCondition(conditionType);
 
@@ -73,7 +79,7 @@ public class MagicField : BaseItem
         {
             actor.AddCondition(new ConditionDamage(this, conditionType, Interval, (ushort)damages.Min,
                 (ushort)damages.Max));
-            
+
             return;
         }
 
