@@ -24,7 +24,13 @@ public class ItemTypeLoader(
     ICoinTypeStore coinTypeStore)
 {
     /// <summary>
-    ///     Loads the OTB and XML files into a collection of ItemType objects
+    ///     Raised after items.json is applied and before item groups are decided, so that values items.json does not
+    ///     carry can still be added.
+    /// </summary>
+    public event Action<IReadOnlyDictionary<ushort, IItemType>> OnItemTypesRead;
+
+    /// <summary>
+    ///     Loads the OTB and items.json files into a collection of ItemType objects
     /// </summary>
     public void Load()
     {
@@ -38,6 +44,10 @@ public class ItemTypeLoader(
             var itemTypes = LoadOtb(basePath);
 
             LoadItemsJson(itemTypes, logger, itemTypeMetadataList.GetAwaiter().GetResult());
+
+            OnItemTypesRead?.Invoke(itemTypes);
+
+            SetGroups(itemTypes);
 
             foreach (var item in itemTypes)
             {
@@ -99,6 +109,18 @@ public class ItemTypeLoader(
 
             var id = metadata.Fromid.Value;
             while (id <= metadata.Toid) itemTypeMetadataParser.AddMetadata(metadata, id++);
+        }
+    }
+
+    private static void SetGroups(Dictionary<ushort, IItemType> itemTypes)
+    {
+        foreach (var itemType in itemTypes.Values)
+        {
+            // item types with no name entry, so not in items.json, keep the group the OTB gave them
+            if (itemType.Attributes.HasAttribute(ItemTypeAttribute.Name))
+            {
+                itemType.SetGroupIfNone();
+            }
         }
     }
 

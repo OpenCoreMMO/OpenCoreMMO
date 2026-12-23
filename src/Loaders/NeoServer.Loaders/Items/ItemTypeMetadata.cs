@@ -34,6 +34,12 @@ public class ItemTypeMetadata
     {
         public string Key { get; set; }
         public dynamic Value { get; set; }
+
+        /// <summary>
+        ///     Upper bound of a range, such as a magic wall's duration, given instead of <see cref="Value" />.
+        /// </summary>
+        public string Maxvalue { get; set; }
+
         public Attribute[] Attributes { get; set; }
     }
 

@@ -111,6 +111,7 @@ internal class ItemAttributeTranslationMap
         ["suppressdazzle"] = ItemTypeAttribute.SuppressDazzle,
         ["suppresscurse"] = ItemTypeAttribute.SuppressCurse,
         ["field"] = ItemTypeAttribute.Field,
+        ["initdamage"] = ItemTypeAttribute.InitialDamage,
         ["replaceable"] = ItemTypeAttribute.Replaceable,
         ["partnerdirection"] = ItemTypeAttribute.PartnerDirection,
         ["leveldoor"] = ItemTypeAttribute.LevelDoor,

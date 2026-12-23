@@ -189,15 +189,15 @@ public class MonsterConverterTests
     }
 
     [Fact]
-    [Trait("Category", "ErrorCondition")]
-    public void Monster_loot_name_shared_by_several_items_is_reported_and_skipped()
+    [Trait("Category", "EdgeCase")]
+    public void Monster_loot_name_shared_by_several_items_drops_the_one_with_the_lowest_id()
     {
-        var context = CreateContext(CreateItemType(1000, "key"), CreateItemType(1001, "key"));
+        var context = CreateContext(CreateItemType(2202, "stealth ring"), CreateItemType(2165, "stealth ring"));
 
-        var monster = Convert("""<loot><item name="key" /></loot>""", context);
+        var monster = Convert("""<loot><item name="stealth ring" /></loot>""", context);
 
-        monster.Loot.Items.Should().BeEmpty();
-        context.Problems.Should().ContainSingle().Which.Problem.Should().Contain("matches 2 items");
+        monster.Loot.Items.Should().ContainSingle().Which.ItemType.ServerId.Should().Be(2165);
+        context.Problems.Should().BeEmpty();
     }
 
     [Fact]

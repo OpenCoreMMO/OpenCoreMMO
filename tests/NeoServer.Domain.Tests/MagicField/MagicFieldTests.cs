@@ -7,6 +7,8 @@ using NeoServer.Domain.Common.Contracts.World.Tiles;
 using NeoServer.Domain.Common.Item;
 using NeoServer.Domain.Common.Location;
 using NeoServer.Domain.Common.Location.Structs;
+using NeoServer.Domain.Creatures.Conditions.Enums;
+using NeoServer.Domain.Creatures.Conditions.Implementations;
 using NeoServer.Domain.Creatures.Monster;
 using NeoServer.Domain.Creatures.Monster.Loot;
 using NeoServer.Domain.Items;
@@ -195,6 +197,57 @@ public class MagicFieldTests
         weakMonster.HealthPoints.Should().BeLessThan(initialHealth); // Damage taken
         weakMonster.HealthPoints.Should().BeLessThan(initialHealth - 20); // Increased damage due to weakness
         weakMonster.IsDead.Should().BeTrue(); // Should die from increased damage
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Magic_field_with_an_initial_damage_hits_with_it_when_a_creature_enters()
+    {
+        // Arrange
+        var itemType = new ItemType();
+        itemType.SetId(1491);
+        itemType.SetClientId(1491);
+        itemType.SetGroup((byte)ItemGroup.MagicField);
+
+        var fieldAttributes = new ItemTypeAttributeList();
+        fieldAttributes.SetAttribute(ItemTypeAttribute.InitialDamage, "30");
+        fieldAttributes.SetAttribute(ItemTypeAttribute.Damage, "10");
+        itemType.Attributes.SetAttribute(ItemTypeAttribute.Field, "energy", fieldAttributes);
+
+        var field = new Domain.Items.Items.MagicField(itemType, new Location(105, 105, 7));
+        var monster = MonsterTestDataBuilder.Build(maxHealth: 100);
+
+        // Act
+        field.CauseDamage(monster);
+
+        // Assert
+        monster.HealthPoints.Should().Be(70);
+    }
+
+    [Fact]
+    [Trait("Category", "HappyPath")]
+    public void Magic_field_deals_its_damage_over_time_when_it_also_has_a_higher_initial_damage()
+    {
+        // Arrange
+        var itemType = new ItemType();
+        itemType.SetId(1495);
+        itemType.SetClientId(1495);
+        itemType.SetGroup((byte)ItemGroup.MagicField);
+
+        var fieldAttributes = new ItemTypeAttributeList();
+        fieldAttributes.SetAttribute(ItemTypeAttribute.InitialDamage, "30");
+        fieldAttributes.SetAttribute(ItemTypeAttribute.Damage, "25");
+        itemType.Attributes.SetAttribute(ItemTypeAttribute.Field, "energy", fieldAttributes);
+
+        var field = new Domain.Items.Items.MagicField(itemType, new Location(105, 105, 7));
+        var monster = MonsterTestDataBuilder.Build(maxHealth: 100);
+
+        // Act
+        field.CauseDamage(monster);
+
+        // Assert
+        var condition = (ConditionDamage)monster.GetCondition(ConditionType.Electrified);
+        condition.CaptureState().RemainingDamages.Sum(damage => damage).Should().Be(25);
     }
 
     private sealed class TestItemFactory : IItemFactory

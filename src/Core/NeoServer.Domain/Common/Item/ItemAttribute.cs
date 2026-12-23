@@ -270,6 +270,7 @@ public enum ItemTypeAttribute : byte
     Door,
     Locked,
     Orientation,
+    InitialDamage,
 
     None2 = 254
 }
