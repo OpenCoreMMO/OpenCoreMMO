@@ -33,14 +33,16 @@ public sealed class SkillBonus : ISkillBonus
 
     public override string ToString()
     {
-        if (Guard.AnyNullOrEmpty(SkillBonuses)) return string.Empty;
-
         var stringBuilder = new StringBuilder();
         foreach (var (skillType, value) in SkillBonuses)
         {
             if (value == 0) continue;
             stringBuilder.Append($"{SkillTypeParser.Parse(skillType).ToLower()} {value:+0;-0}, ");
         }
+
+        // speed is not a skill, it changes how fast the wearer walks, but it is listed along with the skills
+        var speed = _item.Metadata.Speed;
+        if (speed != 0) { stringBuilder.Append($"speed {speed:+0;-0}, "); }
 
         if (stringBuilder.Length < 2) return string.Empty;
 

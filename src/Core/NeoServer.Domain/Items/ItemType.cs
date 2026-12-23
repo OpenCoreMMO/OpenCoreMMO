@@ -36,7 +36,11 @@ public class ItemType : IItemType
     public sbyte ExtraHitChance => Attributes.GetAttribute<sbyte>(ItemTypeAttribute.HitChance);
     public byte Range => Attributes.GetAttribute<byte>(ItemTypeAttribute.Range);
 
-    public ushort Speed => Attributes.GetAttribute<ushort>(ItemTypeAttribute.Speed);
+    /// <summary>
+    ///     How fast creatures walk on a ground, or how much an equipment adds to (positive)
+    ///     or takes from (negative) the speed of who wears it
+    /// </summary>
+    public int Speed => Attributes.GetAttribute<int>(ItemTypeAttribute.Speed);
 
     public ushort Charges
         => Attributes.GetAttribute<ushort>(ItemTypeAttribute.Charges);
@@ -133,7 +137,8 @@ public class ItemType : IItemType
 
     public void SetSpeed(ushort speed)
     {
-        Attributes.SetAttribute(ItemTypeAttribute.Speed, speed);
+        // stored as Speed reads it, so walking on a ground converts nothing
+        Attributes.SetAttribute(ItemTypeAttribute.Speed, (int)speed);
         ThrowIfLocked();
     }
 

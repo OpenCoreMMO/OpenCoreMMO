@@ -19,8 +19,7 @@ public static class ItemAbilityApplier
         if (Guard.AnyNull(player, item))
             throw new ArgumentException($"[{nameof(ItemAbilityApplier)}] Player or item cannot be null");
 
-        if (item.Metadata.Attributes.TryGetAttribute<ushort>(ItemTypeAttribute.Speed, out var speed))
-            player.IncreaseSpeed(speed);
+        ChangeSpeed(player, item.Metadata.Speed);
 
         if (item.Metadata.Attributes.TryGetAttribute<bool>(ItemTypeAttribute.Invisible, out var invisible) && invisible)
             player.TurnInvisible();
@@ -74,8 +73,7 @@ public static class ItemAbilityApplier
         if (Guard.AnyNull(player, item))
             throw new ArgumentException($"[{nameof(ItemAbilityApplier)}] Player or item cannot be null");
 
-        if (item.Metadata.Attributes.TryGetAttribute<ushort>(ItemTypeAttribute.Speed, out var speed))
-            player.DecreaseSpeed(speed);
+        ChangeSpeed(player, -item.Metadata.Speed);
 
         if (item.Metadata.Attributes.TryGetAttribute<bool>(ItemTypeAttribute.Invisible, out var invisible) && invisible)
             player.TurnVisible();
@@ -122,6 +120,13 @@ public static class ItemAbilityApplier
         ToggleConditions(player, item, false);
 
         return Result.Success;
+    }
+
+    private static void ChangeSpeed(IPlayer player, int speedChange)
+    {
+        if (speedChange > 0) { player.IncreaseSpeed((ushort)speedChange); }
+
+        if (speedChange < 0) { player.DecreaseSpeed((ushort)-speedChange); }
     }
 
     private static void ToggleConditions(IPlayer player, IItem item, bool suppress)
