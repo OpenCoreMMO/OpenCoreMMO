@@ -31,7 +31,12 @@ public abstract class BaseItem : IItem
     public uint UniqueId => Attributes.GetAttribute<uint>(ItemAttribute.UniqueId);
     public string Name => Attributes.GetAttribute(ItemAttribute.Name) ?? Metadata.Name;
     public string Article => Attributes.GetAttribute(ItemAttribute.Article) ?? Metadata.Article;
-    public string Plural => Attributes.GetAttribute(ItemAttribute.PluralName) ?? Metadata.PluralName;
+
+    // a renamed item without a plural of its own takes the plural of its new name, not the one of its type
+    public string Plural =>
+        Attributes.GetAttribute(ItemAttribute.PluralName) ??
+        (Name == Metadata.Name ? Metadata.PluralName : Metadata.PluralOf(Name));
+
     public virtual bool IsMailable => this is Parcel || this is Letter;
 
     public virtual float Weight =>

@@ -66,8 +66,10 @@ public class InspectionTextBuilder
     {
         if (item.IsPickupable && isClose)
             inspectionText.AppendNewLine(
-                $"{(item is ICumulative ? "They weigh" : "It weighs")} {item.Weight.ToString("F", CultureInfo.InvariantCulture)} oz.");
+                $"{(IsCountedStack(item) ? "They weigh" : "It weighs")} {item.Weight.ToString("F", CultureInfo.InvariantCulture)} oz.");
     }
+
+    private static bool IsCountedStack(IItem item) => item is ICumulative { Amount: > 1 } && item.Metadata.ShowCount;
 
     private static void AddItemName(IItem item, bool showInternalDetails, StringBuilder inspectionText)
     {
@@ -76,10 +78,15 @@ public class InspectionTextBuilder
                 $"ServerId: [{item.ServerId}]\nClientId: [{item.ClientId}]\nPos: {item.Location}");
 
         inspectionText.Append("You see ");
-        inspectionText.Append(item is ICumulative cumulative
-            ? $"{cumulative.Amount} {item.Name}{(cumulative.Amount > 1 ? "s" : "")}"
+        inspectionText.Append(item is ICumulative { Amount: > 1 } stack
+            ? GetStackName(stack)
             : GetNameWithArticle(item));
         inspectionText.Append(GateOfExpertiseInspectionTextBuilder.BuildLevelSuffix(item));
+    }
+
+    private static string GetStackName(ICumulative stack)
+    {
+        return IsCountedStack(stack) ? $"{stack.Amount} {stack.Plural}" : stack.Plural;
     }
 
     private static string GetNameWithArticle(IItem item)

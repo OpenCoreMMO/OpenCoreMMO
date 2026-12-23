@@ -95,4 +95,94 @@ public class InspectionTextBuilderTest
         //assert
         actual.Should().Be("You see Pandora's box (Vol: 6).");
     }
+
+    [Theory]
+    [Trait("Category", "HappyPath")]
+    [InlineData("cherry", "cherries", "You see 5 cherries.")]
+    [InlineData("fish", "fish", "You see 5 fish.")]
+    [InlineData("gold coin", null, "You see 5 gold coins.")]
+    [InlineData("crab pincers", null, "You see 5 crab pincers.")]
+    public void Item_shows_its_count_and_plural_name_when_stacked(string name, string plural, string expected)
+    {
+        //arrange
+        var item = ItemTestDataBuilder.CreateCumulativeItem(1, 5, name,
+            itemTypeAttributes: [(ItemTypeAttribute.PluralName, plural)]);
+
+        //act
+        var actual = InspectionTextBuilder.Build(item);
+
+        //assert
+        actual.Should().Be(expected);
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Item_shows_its_own_plural_name_instead_of_the_one_of_its_type()
+    {
+        //arrange
+        var item = ItemTestDataBuilder.CreateCumulativeItem(1, 5, "cherry",
+            itemTypeAttributes: [(ItemTypeAttribute.PluralName, "cherries")],
+            itemAttributes: [(ItemAttribute.PluralName, "sour cherries")]);
+
+        //act
+        var actual = InspectionTextBuilder.Build(item);
+
+        //assert
+        actual.Should().Be("You see 5 sour cherries.");
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Item_shows_the_plural_of_its_new_name_when_it_was_renamed()
+    {
+        //arrange
+        var item = ItemTestDataBuilder.CreateCumulativeItem(1, 5, "cherry",
+            itemTypeAttributes: [(ItemTypeAttribute.PluralName, "cherries")],
+            itemAttributes: [(ItemAttribute.Name, "magic fruit")]);
+
+        //act
+        var actual = InspectionTextBuilder.Build(item);
+
+        //assert
+        actual.Should().Be("You see 5 magic fruits.");
+    }
+
+    [Fact]
+    [Trait("Category", "EdgeCase")]
+    public void Item_shows_only_its_name_when_stacked_and_its_type_hides_the_count()
+    {
+        //arrange
+        var item = ItemTestDataBuilder.CreateCumulativeItem(1, 5, "iron ore",
+            itemTypeAttributes: [(ItemTypeAttribute.ShowCount, "0")]);
+
+        //act
+        var actual = InspectionTextBuilder.Build(item);
+
+        //assert
+        actual.Should().Be("You see iron ore.");
+    }
+
+    [Theory]
+    [Trait("Category", "EdgeCase")]
+    [InlineData(1, "1", "You see a cherry.\nIt weighs 0.20 oz.")]
+    [InlineData(5, "1", "You see 5 cherries.\nThey weigh 1.00 oz.")]
+    [InlineData(5, "0", "You see cherries.\nIt weighs 1.00 oz.")]
+    public void Item_says_they_weigh_only_when_it_shows_how_many_there_are(byte amount, string showCount,
+        string expected)
+    {
+        //arrange
+        var item = ItemTestDataBuilder.CreateCumulativeItem(1, amount, "cherry", weight: 0.2f,
+            itemTypeAttributes:
+            [
+                (ItemTypeAttribute.Article, "a"),
+                (ItemTypeAttribute.PluralName, "cherries"),
+                (ItemTypeAttribute.ShowCount, showCount)
+            ]);
+
+        //act
+        var actual = InspectionTextBuilder.Build(item, isClose: true);
+
+        //assert
+        actual.Should().Be(expected);
+    }
 }
