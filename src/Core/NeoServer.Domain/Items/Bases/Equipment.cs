@@ -96,6 +96,9 @@ public abstract class Equipment : BaseItem, IEquipment
         if (Guard.AnyNull(player)) return;
         TransformOnEquip();
 
+        // the item may have changed into a type with protection, for example by decaying
+        Protection ??= ProtectionFactory.Create(this);
+
         PlayerDressing = player;
         AddSkillBonus(player);
         StartDecay();
@@ -125,7 +128,8 @@ public abstract class Equipment : BaseItem, IEquipment
 
     #region Decay
 
-    public bool Expired => Decay?.Expired ?? false;
+    // an item that decayed into a type without a duration keeps its tracker, but has nothing left to run out
+    public bool Expired => Decay is { Duration: > 0, Expired: true };
 
     public void StartDecay()
     {
