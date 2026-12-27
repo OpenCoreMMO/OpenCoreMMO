@@ -33,7 +33,10 @@ public class DecayableItemManager : IDecayableItemManager
 
             if (!item.IsDeleted && !item.Decay.IsPaused && !item.Decay.Expired) break;
 
-            if (item.Decay.Expired) _decayService.Decay(item);
+            // an item can be queued more than once (for example when it is taken off and put
+            // back on); after the first entry decays it the tracker is reset, so a stale
+            // duplicate entry must not decay it again and remove a permanent item
+            if (item.Decay.StartedToDecay && item.Decay.Expired) _decayService.Decay(item);
 
             _items.Dequeue();
         }

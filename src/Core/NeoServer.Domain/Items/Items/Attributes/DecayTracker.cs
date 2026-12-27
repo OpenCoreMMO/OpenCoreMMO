@@ -22,9 +22,19 @@ public class DecayTracker(IItem item) : IDecay
     public bool IsPaused { get; private set; } = true;
     public ushort DecaysTo => item.Metadata.Attributes.GetAttribute<ushort>(ItemTypeAttribute.ExpireTarget);
 
-    public uint Duration => _duration = item.Metadata.Attributes.GetAttribute<uint>(ItemTypeAttribute.Duration) == 0
-        ? _duration
-        : item.Metadata.Attributes.GetAttribute<uint>(ItemTypeAttribute.Duration);
+    public uint Duration
+    {
+        get
+        {
+            var duration = item.Metadata.Attributes.GetAttribute<uint>(ItemTypeAttribute.Duration);
+
+            // a permanent item (no duration) must not keep counting down with a stale duration
+            // left over from a previous type, or an old countdown could remove it
+            if (duration == 0) return 0;
+
+            return _duration = duration;
+        }
+    }
 
     public uint Remaining => Duration <= Elapsed ? 0 : Math.Max(0, Duration - Elapsed);
 
