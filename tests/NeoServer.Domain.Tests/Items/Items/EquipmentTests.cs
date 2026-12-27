@@ -698,6 +698,91 @@ public class EquipmentTests : IAsyncLifetime
 
     [Fact]
     [ThreadBlocking]
+    public void Decayed_ItemTakenOffAndPutBackOn_BecomesExpireTargetAndStaysInSlot()
+    {
+        //arrange - a decaying item that turns into a permanent item when it decays
+        var decaysTo = ItemTestDataBuilder.CreateDefenseEquipmentItem(2, "ring",
+            itemTypeAttributes: []);
+
+        var itemTypeStore = ItemTestDataBuilder.GetItemTypeStore(decaysTo.Metadata);
+
+        var sut = ItemTestDataBuilder.CreateDefenseEquipmentItem(1, "ring", 1,
+        [
+            (ItemTypeAttribute.Duration, 1),
+            (ItemTypeAttribute.ShowDuration, 1),
+            (ItemTypeAttribute.ExpireTarget, 2)
+        ], null, itemTypeStore.Get);
+
+        var player = PlayerTestDataBuilder.Build();
+        var decayableItemManager = DecayableItemManagerTestBuilder.Build(null, itemTypeStore);
+        DecayTracker.OnStarted += decayableItemManager.Add;
+
+        //act - equip, take off and put back on so the item is queued for decay twice
+        player.Inventory.AddItem(sut, (byte)Slot.Ring);
+        Thread.Sleep(200);
+        player.Inventory.RemoveItem(Slot.Ring, 1);
+        player.Inventory.AddItem(sut, (byte)Slot.Ring);
+
+        Thread.Sleep(1200);
+        decayableItemManager.DecayExpiredItems();
+
+        //assert - the item became its expire target and stayed in the slot (was not deleted)
+        player.Inventory[Slot.Ring].Should().NotBeNull();
+        player.Inventory[Slot.Ring].Metadata.Should().Be(decaysTo.Metadata);
+    }
+
+    [Fact]
+    [ThreadBlocking]
+    public void Decayed_PermanentItemTakenOffAndPutBackOn_NotDeletedByOldCountdown()
+    {
+        //arrange - item 1 decays to permanent item 2; taking item 1 off transforms it into item 2
+        // and putting item 2 back on transforms it back to item 1 (like helmet of the deep)
+        var itemTypeStore = ItemTestDataBuilder.GetItemTypeStore();
+
+        var decaysTo = ItemTestDataBuilder.CreateDefenseEquipmentItem(2, "ring", 1,
+            itemTypeAttributes:
+            [
+                (ItemTypeAttribute.Duration, 0),
+                (ItemTypeAttribute.ExpireTarget, 0),
+                (ItemTypeAttribute.TransformEquipTo, 1)
+            ], null, itemTypeStore.Get);
+
+        var sut = ItemTestDataBuilder.CreateDefenseEquipmentItem(1, "ring", 1,
+        [
+            (ItemTypeAttribute.Duration, 1),
+            (ItemTypeAttribute.ShowDuration, 1),
+            (ItemTypeAttribute.ExpireTarget, 2),
+            (ItemTypeAttribute.TransformDequipTo, 2)
+        ], null, itemTypeStore.Get);
+
+        ItemTestDataBuilder.AddItemTypeStore(itemTypeStore, sut.Metadata, decaysTo.Metadata);
+
+        var player = PlayerTestDataBuilder.Build();
+        var decayableItemManager = DecayableItemManagerTestBuilder.Build(null, itemTypeStore);
+        DecayTracker.OnStarted += decayableItemManager.Add;
+
+        //act - equip item 1 (queues decay #1)
+        player.Inventory.AddItem(sut, (byte)Slot.Ring);
+
+        //take it off - it transforms into the permanent item 2
+        player.Inventory.RemoveItem(Slot.Ring, 1);
+
+        //assert - the permanent item must not keep a stale duration from item 1
+        sut.Decay?.Duration.Should().Be(0);
+
+        //put it back on - it transforms back to item 1 and queues decay #2 (double queue)
+        player.Inventory.AddItem(sut, (byte)Slot.Ring);
+
+        Thread.Sleep(1200);
+        decayableItemManager.DecayExpiredItems();
+
+        //assert - the item became its expire target (item 2) and stayed in the slot (was not deleted)
+        player.Inventory[Slot.Ring].Should().NotBeNull();
+        player.Inventory[Slot.Ring].Metadata.Should().Be(decaysTo.Metadata);
+    }
+
+    [Fact]
+    [ThreadBlocking]
     public async Task Item_that_decay_to_different_3_item_decays()
     {
         //arrange
